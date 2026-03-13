@@ -1,0 +1,398 @@
+/* Globala stilar för PoolSpel-applikationen */
+
+html, body { height: 100%; }
+body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; background: #f5f5f5; }
+
+/* =========================================================
+   Draws-sida
+   ========================================================= */
+.draws-container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.game-toggle-bar {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+
+.spinner-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 48px;
+}
+
+.loading-text {
+  color: rgba(0, 0, 0, 0.54);
+  margin: 0;
+}
+
+/* Omgångs-header-kort */
+.draw-header-card {
+  .draw-meta {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 8px;
+
+    .meta-label {
+      color: rgba(0, 0, 0, 0.6);
+      font-size: 0.9rem;
+    }
+
+    .meta-value {
+      font-weight: 500;
+
+      &.jackpot {
+        color: #e65100;
+        font-size: 1.1rem;
+      }
+    }
+  }
+}
+
+/* Matchtabell */
+.matches-card {
+  .table-responsive {
+    overflow-x: auto;
+  }
+
+  .matches-table {
+    width: 100%;
+    min-width: 800px;
+
+    .match-name {
+      font-weight: 500;
+    }
+
+    .odds-header, .odds-cell {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dist-header, .dist-cell {
+      text-align: right;
+      color: rgba(0, 0, 0, 0.7);
+      font-size: 0.85rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    tr.mat-mdc-row:hover {
+      background: rgba(0, 0, 0, 0.03);
+    }
+  }
+}
+
+/* Tomt tillstånd */
+.empty-card {
+  mat-card-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 48px;
+    color: rgba(0, 0, 0, 0.54);
+
+    mat-icon {
+      font-size: 48px;
+      width: 48px;
+      height: 48px;
+    }
+  }
+}
+
+/* Snackbar-fel */
+.snack-error .mdc-snackbar__surface {
+  background-color: #c62828 !important;
+}
+
+/* =========================================================
+   Toolbar navigation
+   ========================================================= */
+.app-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+
+  .toolbar-title {
+    font-weight: 700;
+    font-size: 1.2rem;
+    margin-right: 24px;
+  }
+
+  .toolbar-nav {
+    display: flex;
+    gap: 4px;
+
+    a {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: rgba(255,255,255,0.85);
+      text-decoration: none;
+      border-radius: 4px;
+
+      &.nav-active {
+        background: rgba(255,255,255,0.2);
+        color: white;
+      }
+
+      mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+      }
+    }
+  }
+}
+
+.app-content {
+  padding: 24px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+/* =========================================================
+   Analys-komponent
+   ========================================================= */
+.analysis-container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.controls-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.analysis-table {
+  width: 100%;
+  min-width: 1000px;
+
+  .match-cell {
+    font-weight: 500;
+    min-width: 200px;
+  }
+
+  .prob-cell {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .reasoning-cell {
+    max-width: 250px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.85rem;
+    color: rgba(0,0,0,0.7);
+  }
+
+  .recommendation-badge {
+    display: inline-block;
+    width: 28px;
+    height: 28px;
+    line-height: 28px;
+    text-align: center;
+    border-radius: 50%;
+    background: #1976d2;
+    color: white;
+    font-weight: 700;
+    font-size: 0.9rem;
+  }
+}
+
+/* Value Edge-färger */
+.edge-positive {
+  color: #2e7d32;
+  font-weight: 600;
+}
+
+.edge-negative {
+  color: #c62828;
+  font-weight: 600;
+}
+
+.edge-neutral {
+  color: rgba(0,0,0,0.6);
+}
+
+/* =========================================================
+   System-komponent
+   ========================================================= */
+.system-container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.rows-control {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  .rows-label {
+    font-size: 0.9rem;
+    color: rgba(0,0,0,0.6);
+  }
+
+  .rows-buttons {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+
+    .active-rows {
+      background: #1976d2;
+      color: white;
+    }
+  }
+}
+
+.summary-card {
+  .summary-stats {
+    display: flex;
+    gap: 32px;
+    margin-bottom: 16px;
+
+    .stat-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+
+      .stat-value {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #1976d2;
+      }
+
+      .stat-label {
+        font-size: 0.8rem;
+        color: rgba(0,0,0,0.6);
+      }
+    }
+  }
+
+  .summary-text {
+    color: rgba(0,0,0,0.7);
+    margin: 0;
+  }
+}
+
+.selections-card {
+  .selection-item {
+    height: auto !important;
+    padding: 12px 0;
+
+    &.gardered {
+      background: rgba(156, 39, 176, 0.04);
+    }
+
+    .selection-content {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+
+      .event-num {
+        width: 24px;
+        font-weight: 700;
+        color: rgba(0,0,0,0.5);
+        text-align: center;
+        flex-shrink: 0;
+      }
+
+      .match-name {
+        flex: 1;
+        font-weight: 500;
+      }
+
+      .outcome-badges {
+        display: flex;
+        gap: 4px;
+      }
+
+      .outcome-badge {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-weight: 700;
+        font-size: 0.9rem;
+        background: #9c27b0;
+        color: white;
+
+        &.single {
+          background: #1976d2;
+        }
+
+        &.hel {
+          background: #e65100;
+        }
+      }
+
+      .hel-label {
+        font-size: 0.7rem;
+        font-weight: 700;
+        color: #e65100;
+        border: 1px solid #e65100;
+        border-radius: 4px;
+        padding: 1px 4px;
+      }
+
+      .garder-icon {
+        mat-icon { font-size: 20px; width: 20px; height: 20px; }
+      }
+
+      .kelly-value {
+        font-size: 0.8rem;
+        font-variant-numeric: tabular-nums;
+        color: rgba(0,0,0,0.5);
+        min-width: 50px;
+        text-align: right;
+
+        &.kelly-positive {
+          color: #2e7d32;
+        }
+      }
+    }
+  }
+}
+
+/* =========================================================
+   Delade stilar
+   ========================================================= */
+.header-card {
+  mat-card-content {
+    padding-top: 8px !important;
+  }
+}
+
+.empty-card {
+  mat-card-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 48px !important;
+    color: rgba(0, 0, 0, 0.54);
+    text-align: center;
+
+    mat-icon {
+      font-size: 48px;
+      width: 48px;
+      height: 48px;
+    }
+
+    .hint {
+      font-size: 0.85rem;
+      margin: 0;
+    }
+  }
+}

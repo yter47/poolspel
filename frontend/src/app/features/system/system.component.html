@@ -1,0 +1,130 @@
+<div class="system-container">
+
+  <!-- Header-kort med kontroller -->
+  <mat-card class="header-card">
+    <mat-card-header>
+      <mat-card-title>Systemoptimering</mat-card-title>
+      <mat-card-subtitle>Kelly-kriteriet väljer optimala garderingar</mat-card-subtitle>
+    </mat-card-header>
+    <mat-card-content>
+      <div class="controls-bar">
+        <mat-button-toggle-group
+          [value]="selectedGame"
+          (change)="onGameChange($event.value)"
+          aria-label="Välj spel">
+          <mat-button-toggle value="stryktipset">Stryktipset</mat-button-toggle>
+          <mat-button-toggle value="europatipset">Europatipset</mat-button-toggle>
+        </mat-button-toggle-group>
+
+        <div class="rows-control">
+          <label class="rows-label">Max rader: <strong>{{ maxRows }}</strong></label>
+          <div class="rows-buttons">
+            @for (opt of rowOptions; track opt) {
+              <button mat-stroked-button
+                      [class.active-rows]="maxRows === opt"
+                      (click)="maxRows = opt">
+                {{ opt }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <button mat-raised-button color="primary" (click)="optimize()" [disabled]="loading">
+          <mat-icon>auto_fix_high</mat-icon>
+          Optimera system
+        </button>
+      </div>
+    </mat-card-content>
+  </mat-card>
+
+  <!-- Laddningsindikator -->
+  @if (loading) {
+    <div class="spinner-wrapper">
+      <mat-spinner diameter="48" />
+      <p class="loading-text">Analyserar och optimerar system… (kan ta 10–30 sekunder)</p>
+    </div>
+  }
+
+  <!-- Systemresultat -->
+  @if (!loading && suggestion) {
+    <!-- Sammanfattning -->
+    <mat-card class="summary-card">
+      <mat-card-content>
+        <div class="summary-stats">
+          <div class="stat-box">
+            <span class="stat-value">{{ suggestion.totalRows }}</span>
+            <span class="stat-label">Rader</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-value">{{ suggestion.selections.length }}</span>
+            <span class="stat-label">Matcher</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-value">{{ helGarderedCount }}</span>
+            <span class="stat-label">Helgarderingar</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-value">{{ doubleGarderedCount }}</span>
+            <span class="stat-label">Dubbelgarderingar</span>
+          </div>
+        </div>
+        <p class="summary-text">{{ suggestion.summary }}</p>
+      </mat-card-content>
+    </mat-card>
+
+    <!-- Matchlista -->
+    <mat-card class="selections-card">
+      <mat-card-header>
+        <mat-card-title>Valda utfall</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        <mat-list>
+          @for (sel of suggestion.selections; track sel.eventNumber; let last = $last) {
+            <mat-list-item class="selection-item" [class.gardered]="sel.isGardered">
+              <div class="selection-content">
+                <span class="event-num">{{ sel.eventNumber }}</span>
+                <span class="match-name">{{ sel.homeTeam }} – {{ sel.awayTeam }}</span>
+                <div class="outcome-badges">
+                  @for (outcome of sel.selectedOutcomes; track outcome) {
+                    <span class="outcome-badge"
+                          [class.single]="!sel.isGardered"
+                          [class.hel]="sel.selectedOutcomes.length === 3">
+                      {{ outcome }}
+                    </span>
+                  }
+                </div>
+                @if (sel.selectedOutcomes.length === 3) {
+                  <span class="hel-label">HEL</span>
+                }
+                <span class="garder-icon">
+                  @if (sel.isGardered) {
+                    <mat-icon color="accent" matTooltip="Garderad">shield</mat-icon>
+                  } @else {
+                    <mat-icon color="primary" matTooltip="Enkelt val">check_circle</mat-icon>
+                  }
+                </span>
+                <span class="kelly-value" [class.kelly-positive]="sel.kellyValue > 0"
+                      matTooltip="Kelly-värde">
+                  {{ formatKelly(sel.kellyValue) }}
+                </span>
+              </div>
+            </mat-list-item>
+            @if (!last) { <mat-divider /> }
+          }
+        </mat-list>
+      </mat-card-content>
+    </mat-card>
+  }
+
+  <!-- Tomt tillstånd -->
+  @if (!loading && !suggestion) {
+    <mat-card class="empty-card">
+      <mat-card-content>
+        <mat-icon>tune</mat-icon>
+        <p>Välj max antal rader och klicka på "Optimera system".</p>
+        <p class="hint">Algoritmen garderar matcher med lägst Kelly-värde inom din radgräns.</p>
+      </mat-card-content>
+    </mat-card>
+  }
+
+</div>

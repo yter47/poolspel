@@ -1,0 +1,30 @@
+# =====================================================================
+# .NET / Backend
+# =====================================================================
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.log
+
+# Känsliga konfigurationsfiler – API-nycklar får ALDRIG committas
+appsettings.Development.json
+appsettings.*.json
+!appsettings.json
+
+# =====================================================================
+# Angular / Node / Frontend
+# =====================================================================
+node_modules/
+dist/
+.angular/
+.cache/
+
+# =====================================================================
+# OS och editor
+# =====================================================================
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/settings.json

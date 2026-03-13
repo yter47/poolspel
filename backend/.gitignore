@@ -1,0 +1,8 @@
+# Visual Studio / .NET
+bin/
+obj/
+.vs/
+*.user
+
+# Känslig konfiguration – lägg riktiga nycklar i appsettings.Development.json
+PoolSpel.Api/appsettings.Development.json

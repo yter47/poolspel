@@ -1,0 +1,21 @@
+<mat-toolbar color="primary" class="app-toolbar">
+  <span class="toolbar-title">PoolSpel</span>
+  <nav class="toolbar-nav">
+    <a mat-button routerLink="/draws" routerLinkActive="nav-active">
+      <mat-icon>sports_soccer</mat-icon>
+      Omgång
+    </a>
+    <a mat-button routerLink="/analysis" routerLinkActive="nav-active">
+      <mat-icon>analytics</mat-icon>
+      Värdeanalys
+    </a>
+    <a mat-button routerLink="/system" routerLinkActive="nav-active">
+      <mat-icon>tune</mat-icon>
+      System
+    </a>
+  </nav>
+</mat-toolbar>
+
+<main class="app-content">
+  <router-outlet />
+</main>

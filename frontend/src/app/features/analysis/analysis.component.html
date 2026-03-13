@@ -1,0 +1,133 @@
+<div class="analysis-container">
+
+  <!-- Header-kort -->
+  <mat-card class="header-card">
+    <mat-card-header>
+      <mat-card-title>Värdeanalys</mat-card-title>
+      <mat-card-subtitle>AI-analys med Kelly-kriteriet och statistik från API-Football</mat-card-subtitle>
+    </mat-card-header>
+    <mat-card-content>
+      <div class="controls-bar">
+        <mat-button-toggle-group
+          [value]="selectedGame"
+          (change)="onGameChange($event.value)"
+          aria-label="Välj spel">
+          <mat-button-toggle value="stryktipset">Stryktipset</mat-button-toggle>
+          <mat-button-toggle value="europatipset">Europatipset</mat-button-toggle>
+        </mat-button-toggle-group>
+
+        <button mat-raised-button color="primary" (click)="analyze()" [disabled]="loading">
+          <mat-icon>psychology</mat-icon>
+          Analysera omgång
+        </button>
+      </div>
+    </mat-card-content>
+  </mat-card>
+
+  <!-- Laddningsindikator -->
+  @if (loading) {
+    <div class="spinner-wrapper">
+      <mat-spinner diameter="48" />
+      <p class="loading-text">Claude analyserar matcher… (kan ta 10–30 sekunder)</p>
+    </div>
+  }
+
+  <!-- Analystabell -->
+  @if (!loading && analyses.length > 0) {
+    <mat-card class="table-card">
+      <mat-card-header>
+        <mat-card-title>{{ gameLabel }} – {{ analyses.length }} matcher analyserade</mat-card-title>
+      </mat-card-header>
+      <mat-card-content class="table-responsive">
+        <table mat-table [dataSource]="analyses" class="analysis-table">
+
+          <!-- # -->
+          <ng-container matColumnDef="event">
+            <th mat-header-cell *matHeaderCellDef>#</th>
+            <td mat-cell *matCellDef="let a">{{ a.eventNumber }}</td>
+          </ng-container>
+
+          <!-- Match -->
+          <ng-container matColumnDef="match">
+            <th mat-header-cell *matHeaderCellDef>Match</th>
+            <td mat-cell *matCellDef="let a" class="match-cell">
+              {{ a.homeTeam }} – {{ a.awayTeam }}
+            </td>
+          </ng-container>
+
+          <!-- Folk 1/X/2 -->
+          <ng-container matColumnDef="public">
+            <th mat-header-cell *matHeaderCellDef>Folk 1/X/2</th>
+            <td mat-cell *matCellDef="let a" class="prob-cell">
+              {{ formatProb(a.publicDistribution.home) }} /
+              {{ formatProb(a.publicDistribution.draw) }} /
+              {{ formatProb(a.publicDistribution.away) }}
+            </td>
+          </ng-container>
+
+          <!-- Statistik 1/X/2 -->
+          <ng-container matColumnDef="statistical">
+            <th mat-header-cell *matHeaderCellDef>Statistik 1/X/2</th>
+            <td mat-cell *matCellDef="let a" class="prob-cell">
+              {{ formatProb(a.statisticalProbability.home) }} /
+              {{ formatProb(a.statisticalProbability.draw) }} /
+              {{ formatProb(a.statisticalProbability.away) }}
+            </td>
+          </ng-container>
+
+          <!-- Value Edge -->
+          <ng-container matColumnDef="valueEdge">
+            <th mat-header-cell *matHeaderCellDef>Edge 1/X/2</th>
+            <td mat-cell *matCellDef="let a">
+              <span [class]="edgeClass(a.valueEdge.home)">{{ formatEdge(a.valueEdge.home) }}</span> /
+              <span [class]="edgeClass(a.valueEdge.draw)">{{ formatEdge(a.valueEdge.draw) }}</span> /
+              <span [class]="edgeClass(a.valueEdge.away)">{{ formatEdge(a.valueEdge.away) }}</span>
+            </td>
+          </ng-container>
+
+          <!-- Rekommendation -->
+          <ng-container matColumnDef="recommendation">
+            <th mat-header-cell *matHeaderCellDef>Rek.</th>
+            <td mat-cell *matCellDef="let a">
+              <span class="recommendation-badge">{{ a.recommendation }}</span>
+            </td>
+          </ng-container>
+
+          <!-- Confidence -->
+          <ng-container matColumnDef="confidence">
+            <th mat-header-cell *matHeaderCellDef>Säkerhet</th>
+            <td mat-cell *matCellDef="let a">
+              <mat-chip [color]="confidenceColor(a.confidence)" highlighted>
+                {{ confidenceLabel(a.confidence) }}
+              </mat-chip>
+            </td>
+          </ng-container>
+
+          <!-- Motivering -->
+          <ng-container matColumnDef="reasoning">
+            <th mat-header-cell *matHeaderCellDef>Motivering</th>
+            <td mat-cell *matCellDef="let a" class="reasoning-cell"
+                [matTooltip]="a.reasoning" matTooltipShowDelay="300">
+              {{ a.reasoning }}
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
+          <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
+        </table>
+      </mat-card-content>
+    </mat-card>
+  }
+
+  <!-- Tomt tillstånd -->
+  @if (!loading && analyses.length === 0) {
+    <mat-card class="empty-card">
+      <mat-card-content>
+        <mat-icon>analytics</mat-icon>
+        <p>Klicka på "Analysera omgång" för att starta AI-analysen.</p>
+        <p class="hint">Analysen hämtar statistik från API-Football och analyserar med Claude AI.</p>
+      </mat-card-content>
+    </mat-card>
+  }
+
+</div>

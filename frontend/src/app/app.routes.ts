@@ -1,0 +1,28 @@
+import { Routes } from '@angular/router';
+
+export const routes: Routes = [
+  {
+    path: '',
+    redirectTo: 'draws',
+    pathMatch: 'full',
+  },
+  {
+    path: 'draws',
+    loadComponent: () =>
+      import('./features/draws/draws.component').then(m => m.DrawsComponent),
+  },
+  {
+    path: 'analysis',
+    loadComponent: () =>
+      import('./features/analysis/analysis.component').then(m => m.AnalysisComponent),
+  },
+  {
+    path: 'system',
+    loadComponent: () =>
+      import('./features/system/system.component').then(m => m.SystemComponent),
+  },
+  {
+    path: '**',
+    redirectTo: 'draws',
+  },
+];

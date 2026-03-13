@@ -1,0 +1,65 @@
+using System.Text.Json.Nodes;
+
+namespace PoolSpel.Api.HttpClients;
+
+/// <summary>
+/// Typed HttpClient mot API-Football (v3.football.api-sports.io).
+/// Kräver API-nyckel i appsettings: ApiFootball:ApiKey.
+/// Gratisplanen tillåter 100 anrop/dag – cacha aggressivt.
+/// </summary>
+public class ApiFootballClient
+{
+    private readonly HttpClient _httpClient;
+    private readonly ILogger<ApiFootballClient> _logger;
+
+    public ApiFootballClient(HttpClient httpClient, ILogger<ApiFootballClient> logger)
+    {
+        _httpClient = httpClient;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Hämtar de senaste N fixturerna för ett givet lag-ID.
+    /// </summary>
+    public async Task<JsonNode?> GetLastFixturesAsync(int teamId, int count = 5)
+    {
+        _logger.LogDebug("Hämtar senaste {Count} matcher för lag-ID {TeamId}", count, teamId);
+        var response = await _httpClient.GetAsync($"fixtures?team={teamId}&last={count}&status=FT");
+        response.EnsureSuccessStatusCode();
+        return JsonNode.Parse(await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>
+    /// Söker efter ett lag via namn och returnerar matchande lag-IDs.
+    /// </summary>
+    public async Task<JsonNode?> SearchTeamAsync(string teamName)
+    {
+        _logger.LogDebug("Söker efter lag: {TeamName}", teamName);
+        var encoded = Uri.EscapeDataString(teamName);
+        var response = await _httpClient.GetAsync($"teams?search={encoded}");
+        response.EnsureSuccessStatusCode();
+        return JsonNode.Parse(await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>
+    /// Hämtar head-to-head-historik mellan två lag.
+    /// </summary>
+    public async Task<JsonNode?> GetHeadToHeadAsync(int teamId1, int teamId2, int count = 5)
+    {
+        _logger.LogDebug("Hämtar H2H för lag {T1} vs {T2}", teamId1, teamId2);
+        var response = await _httpClient.GetAsync($"fixtures/headtohead?h2h={teamId1}-{teamId2}&last={count}&status=FT");
+        response.EnsureSuccessStatusCode();
+        return JsonNode.Parse(await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>
+    /// Hämtar skadelistan för ett lag.
+    /// </summary>
+    public async Task<JsonNode?> GetInjuriesAsync(int teamId, int fixtureId)
+    {
+        _logger.LogDebug("Hämtar skadelista för lag {TeamId}, fixture {FixtureId}", teamId, fixtureId);
+        var response = await _httpClient.GetAsync($"injuries?team={teamId}&fixture={fixtureId}");
+        response.EnsureSuccessStatusCode();
+        return JsonNode.Parse(await response.Content.ReadAsStringAsync());
+    }
+}

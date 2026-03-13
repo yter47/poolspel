@@ -1,0 +1,116 @@
+# PoolSpel – Stryktipset & Europatipset
+
+Webbapplikation för att analysera aktuella omgångar i Stryktipset och Europatipset.
+Data hämtas från Svenska Spels öppna API och presenteras med odds och spelarfördelning.
+
+## Tech Stack
+
+| Lager     | Teknik                                    |
+|-----------|-------------------------------------------|
+| Backend   | .NET 8 Web API (C#)                       |
+| Frontend  | Angular 17 + Angular Material             |
+| Cache     | In-memory (5 minuter), ingen databas i MVP |
+| API-källa | Svenska Spels öppna API (ingen autentisering) |
+
+---
+
+## Kom igång
+
+### Förutsättningar
+
+- [.NET 8 SDK](https://dotnet.microsoft.com/download)
+- [Node.js 18+](https://nodejs.org/) och npm
+- Angular CLI 17: `npm install -g @angular/cli@17`
+
+### Backend
+
+```bash
+cd backend
+dotnet run --project PoolSpel.Api
+```
+
+Backend startar på **http://localhost:5000**
+
+Swagger UI: http://localhost:5000/swagger
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+ng serve
+```
+
+App öppnas automatiskt på **http://localhost:4200**
+
+Frontend proxyas mot backend via `proxy.conf.json` – inga CORS-problem under utveckling.
+
+---
+
+## API-endpoints
+
+| Metod | Endpoint                      | Beskrivning                              |
+|-------|-------------------------------|------------------------------------------|
+| GET   | `/api/draws/{game}`           | Aktuell omgång med matcher och odds      |
+| GET   | `/api/draws/{game}/all`       | Alla tillgängliga omgångar               |
+
+`{game}` är antingen `stryktipset` eller `europatipset`.
+
+**Exempel:**
+```
+GET http://localhost:5000/api/draws/stryktipset
+GET http://localhost:5000/api/draws/europatipset/all
+```
+
+---
+
+## Projektstruktur
+
+```
+poolspel/
+├── backend/
+│   └── PoolSpel.Api/
+│       ├── Controllers/DrawController.cs     ← REST-endpoints
+│       ├── Services/
+│       │   ├── IDrawService.cs / DrawService.cs   ← affärslogik + caching
+│       │   └── ISystemService.cs / SystemService.cs
+│       ├── HttpClients/SvenskaSpelClient.cs  ← typed HTTP-klient
+│       ├── Models/Draw.cs, Match.cs, Outcome.cs
+│       ├── Repositories/IDrawRepository.cs   ← redo för PostgreSQL
+│       └── Program.cs                        ← DI-konfiguration
+└── frontend/
+    └── src/app/
+        ├── core/
+        │   ├── models/draw.model.ts, match.model.ts
+        │   └── services/draw.service.ts
+        ├── features/draws/
+        │   ├── draws.component.ts
+        │   └── draws.component.html
+        ├── app.config.ts                     ← providers (HttpClient, router)
+        └── app.routes.ts                     ← lazy-loadad routing
+```
+
+---
+
+## Arkitekturella beslut
+
+### In-memory cache (5 min)
+Svenska Spels API uppdateras sällan – odds och omgångsdata är stabila under korta perioder. Caching förhindrar onödig belastning på deras servrar.
+
+### Framtida PostgreSQL-integration
+`IDrawRepository` är definierat men inte implementerat. När persistens behövs:
+1. Lägg till `Npgsql.EntityFrameworkCore.PostgreSQL`
+2. Skapa `DrawRepository : IDrawRepository`
+3. Avkommentera registreringen i `Program.cs`
+
+### Lazy loading i Angular
+`DrawsComponent` laddas lazy via routing för att hålla initialbundeln liten.
+
+---
+
+## Vad som INTE ingår i MVP
+
+- Ingen databas eller persistens
+- Ingen autentisering
+- Ingen systemoptimering/garderingsbyggare (nästa iteration)
+- Ingen produktions-deploy
