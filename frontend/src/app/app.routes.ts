@@ -22,6 +22,11 @@ export const routes: Routes = [
       import('./features/system/system.component').then(m => m.SystemComponent),
   },
   {
+    path: 'mina-system',
+    loadComponent: () =>
+      import('./features/mina-system/mina-system.component').then(m => m.MinaSystemComponent),
+  },
+  {
     path: '**',
     redirectTo: 'draws',
   },

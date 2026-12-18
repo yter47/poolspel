@@ -4,7 +4,7 @@
   <mat-card class="header-card">
     <mat-card-header>
       <mat-card-title>Systemoptimering</mat-card-title>
-      <mat-card-subtitle>Kelly-kriteriet väljer optimala garderingar</mat-card-subtitle>
+      <mat-card-subtitle>Exakt optimering av garderingar – chans till 13 rätt vägd mot värde i folkets fördelning</mat-card-subtitle>
     </mat-card-header>
     <mat-card-content>
       <div class="controls-bar">
@@ -16,23 +16,67 @@
           <mat-button-toggle value="europatipset">Europatipset</mat-button-toggle>
         </mat-button-toggle-group>
 
+        <!-- Radväljare: snabbval + fritextinput -->
         <div class="rows-control">
           <label class="rows-label">Max rader: <strong>{{ maxRows }}</strong></label>
-          <div class="rows-buttons">
-            @for (opt of rowOptions; track opt) {
+          <div class="rows-quick">
+            @for (opt of quickRowOptions; track opt) {
               <button mat-stroked-button
                       [class.active-rows]="maxRows === opt"
-                      (click)="maxRows = opt">
+                      (click)="setQuickRows(opt)">
                 {{ opt }}
               </button>
             }
           </div>
+          <mat-form-field appearance="outline" class="rows-input">
+            <mat-label>Eget antal</mat-label>
+            <input matInput type="number" min="1"
+                   [(ngModel)]="maxRowsInput"
+                   (change)="onMaxRowsInput()"
+                   placeholder="t.ex. 1024" />
+          </mat-form-field>
         </div>
 
-        <button mat-raised-button color="primary" (click)="optimize()" [disabled]="loading">
-          <mat-icon>auto_fix_high</mat-icon>
-          Optimera system
-        </button>
+        <!-- Riskprofil -->
+        <div class="risk-control">
+          <label class="rows-label">
+            Riskprofil:
+            <strong>{{ riskMode === 'auto' ? 'Auto (högst förväntad återbetalning)' : riskLabel }}</strong>
+          </label>
+          <div class="rows-quick">
+            <button mat-stroked-button
+                    [class.active-rows]="riskMode === 'auto'"
+                    matTooltip="Provar flera risknivåer och väljer den med högst simulerad förväntad återbetalning"
+                    (click)="riskMode = 'auto'">
+              Auto
+            </button>
+            @for (preset of riskPresets; track preset.value) {
+              <button mat-stroked-button
+                      [class.active-rows]="riskMode === 'manual' && risk === preset.value"
+                      [matTooltip]="describeRisk(preset.value)"
+                      (click)="setRisk(preset.value)">
+                {{ preset.label }}
+              </button>
+            }
+          </div>
+          @if (riskMode === 'manual') {
+            <mat-slider min="0" max="1" step="0.05" class="risk-slider" discrete>
+              <input matSliderThumb [(ngModel)]="risk" />
+            </mat-slider>
+          }
+        </div>
+
+        <div class="action-buttons">
+          @if (overrideCount > 0) {
+            <span class="override-badge" matTooltip="Manuellt satta tecken">
+              <mat-icon>edit</mat-icon> {{ overrideCount }}
+            </span>
+          }
+          <button mat-raised-button color="primary" (click)="optimize()" [disabled]="loading">
+            <mat-icon>auto_fix_high</mat-icon>
+            Optimera system
+          </button>
+        </div>
       </div>
     </mat-card-content>
   </mat-card>
@@ -47,6 +91,7 @@
 
   <!-- Systemresultat -->
   @if (!loading && suggestion) {
+
     <!-- Sammanfattning -->
     <mat-card class="summary-card">
       <mat-card-content>
@@ -65,66 +110,218 @@
           </div>
           <div class="stat-box">
             <span class="stat-value">{{ doubleGarderedCount }}</span>
-            <span class="stat-label">Dubbelgarderingar</span>
+            <span class="stat-label">Halvgarderingar</span>
+          </div>
+          <div class="stat-box" matTooltip="Sannolikheten att systemets bästa rad har 13 rätt">
+            <span class="stat-value">{{ formatChance(suggestion.metrics.p13) }}</span>
+            <span class="stat-label">Chans 13 rätt</span>
+          </div>
+          <div class="stat-box" matTooltip="Sannolikheten för minst 12 / 11 / 10 rätt på bästa raden">
+            <span class="stat-value">
+              {{ formatPercent(suggestion.metrics.p12Plus) }} / {{ formatPercent(suggestion.metrics.p11Plus) }} / {{ formatPercent(suggestion.metrics.p10Plus) }}
+            </span>
+            <span class="stat-label">≥12 / ≥11 / ≥10 rätt</span>
+          </div>
+          @if (suggestion.metrics.expectedReturnSek !== null) {
+            <div class="stat-box"
+                 [matTooltip]="'Simulerad förväntad utdelning (' + suggestion.metrics.simulations + ' omgångar) mot nuvarande omsättning ' + (suggestion.metrics.turnoverSek | number:'1.0-0':'sv') + ' kr'">
+              <span class="stat-value" [class.value-positive]="(suggestion.metrics.expectedRoi ?? 0) > 0"
+                    [class.value-negative]="(suggestion.metrics.expectedRoi ?? 0) < 0">
+                {{ formatRoi(suggestion.metrics.expectedRoi) }}
+              </span>
+              <span class="stat-label">Förväntad ROI ({{ suggestion.metrics.expectedReturnSek | number:'1.0-0':'sv' }} kr)</span>
+            </div>
+          }
+          <div class="stat-box" matTooltip="0 = mest värde, 1 = säkrast">
+            <span class="stat-value">{{ suggestion.riskUsed | number:'1.1-2' }}</span>
+            <span class="stat-label">Risk {{ suggestion.riskAuto ? '(auto)' : '' }}</span>
           </div>
         </div>
         <p class="summary-text">{{ suggestion.summary }}</p>
       </mat-card-content>
     </mat-card>
 
-    <!-- Matchlista -->
+    <!-- Spara system -->
+    <mat-card class="save-card">
+      <mat-card-content>
+        <div class="save-system-row">
+          <mat-form-field appearance="outline" class="name-field">
+            <mat-label>Namnge systemet</mat-label>
+            <input matInput [(ngModel)]="systemName" placeholder="t.ex. Stryk v14 helgardering" maxlength="80" />
+          </mat-form-field>
+          @if (saved) {
+            <span class="saved-badge">
+              <mat-icon color="accent">check_circle</mat-icon> Sparat
+            </span>
+          } @else {
+            <button mat-raised-button color="accent"
+                    [disabled]="!systemName.trim() || saving || !currentRoundId"
+                    (click)="saveSystem()">
+              <mat-icon>save</mat-icon>
+              {{ saving ? 'Sparar…' : 'Spara system' }}
+            </button>
+          }
+        </div>
+        <p class="save-hint">
+          Kostnad: <strong>{{ costSek | currency:'SEK':'symbol':'1.0-0':'sv' }}</strong> –
+          sparas kopplat till omgång {{ currentDraw?.drawNumber }}
+        </p>
+      </mat-card-content>
+    </mat-card>
+
+    <!-- Matchlista med per-match analys -->
     <mat-card class="selections-card">
       <mat-card-header>
         <mat-card-title>Valda utfall</mat-card-title>
+        <div class="card-header-actions">
+          <button mat-stroked-button (click)="copySystem()" matTooltip="Kopiera system till urklipp">
+            <mat-icon>content_copy</mat-icon>
+            Kopiera
+          </button>
+        </div>
       </mat-card-header>
       <mat-card-content>
-        <mat-list>
-          @for (sel of suggestion.selections; track sel.eventNumber; let last = $last) {
-            <mat-list-item class="selection-item" [class.gardered]="sel.isGardered">
-              <div class="selection-content">
-                <span class="event-num">{{ sel.eventNumber }}</span>
-                <span class="match-name">{{ sel.homeTeam }} – {{ sel.awayTeam }}</span>
-                <div class="outcome-badges">
-                  @for (outcome of sel.selectedOutcomes; track outcome) {
-                    <span class="outcome-badge"
-                          [class.single]="!sel.isGardered"
-                          [class.hel]="sel.selectedOutcomes.length === 3">
-                      {{ outcome }}
-                    </span>
-                  }
-                </div>
-                @if (sel.selectedOutcomes.length === 3) {
-                  <span class="hel-label">HEL</span>
-                }
-                <span class="garder-icon">
-                  @if (sel.isGardered) {
+        <mat-accordion>
+          @for (sel of suggestion.selections; track sel.eventNumber) {
+            <mat-expansion-panel class="match-panel"
+                                 [class.gardered]="sel.isGardered"
+                                 [class.locked]="sel.isLocked">
+              <mat-expansion-panel-header>
+                <mat-panel-title class="match-panel-title">
+                  <span class="event-num">{{ sel.eventNumber }}</span>
+                  <span class="match-name">{{ sel.homeTeam }} – {{ sel.awayTeam }}</span>
+                </mat-panel-title>
+                <mat-panel-description class="match-panel-desc">
+                  <div class="outcome-badges">
+                    @for (outcome of sel.selectedOutcomes; track outcome) {
+                      <span class="outcome-badge"
+                            [class.single]="!sel.isGardered"
+                            [class.hel]="sel.selectedOutcomes.length === 3">
+                        {{ outcome }}
+                      </span>
+                    }
+                  </div>
+                  @if (sel.isLocked) {
+                    <mat-icon color="warn" matTooltip="Manuellt vald spik">lock</mat-icon>
+                  } @else if (sel.isGardered) {
                     <mat-icon color="accent" matTooltip="Garderad">shield</mat-icon>
                   } @else {
                     <mat-icon color="primary" matTooltip="Enkelt val">check_circle</mat-icon>
                   }
-                </span>
-                <span class="kelly-value" [class.kelly-positive]="sel.kellyValue > 0"
-                      matTooltip="Kelly-värde">
-                  {{ formatKelly(sel.kellyValue) }}
-                </span>
-              </div>
-            </mat-list-item>
-            @if (!last) { <mat-divider /> }
+                  <span class="kelly-value" [class]="valueClass(sel.valueIndex)"
+                        [matTooltip]="'Rätt tecken med: ' + formatPercent(sel.coverageProbability) + ' · värdekvot p/folket ' + formatValue(sel.valueIndex)">
+                    {{ formatPercent(sel.coverageProbability) }} · {{ formatValue(sel.valueIndex) }}
+                  </span>
+                </mat-panel-description>
+              </mat-expansion-panel-header>
+
+              <!-- Analys-detaljer per match -->
+              @if (getAnalysis(sel.eventNumber); as a) {
+                <div class="match-analysis">
+                  <div class="analysis-top">
+                    <span class="rec-label">
+                      Troligast: <strong>{{ a.recommendation }}</strong> · Bäst värde: <strong>{{ a.valuePick }}</strong>
+                    </span>
+                    <span class="confidence-badge" [class]="confidenceClass(a.confidence)">
+                      {{ confidenceLabel(a.confidence) }} konfidens
+                    </span>
+                  </div>
+
+                  <div class="prob-table">
+                    @for (sign of ['1','X','2']; track sign) {
+                      <div class="prob-row">
+                        <span class="prob-sign">{{ sign }}</span>
+                        <div class="prob-bars">
+                          <div class="prob-bar-wrap" matTooltip="Vår bedömning: odds + modell + ev. Claude-justering">
+                            <span class="prob-bar-label">Bedömning</span>
+                            <div class="prob-bar">
+                              <div class="prob-fill stat-fill"
+                                   [style.width.%]="(sign === '1' ? a.statisticalProbability.home : sign === 'X' ? a.statisticalProbability.draw : a.statisticalProbability.away) * 100">
+                              </div>
+                            </div>
+                            <span class="prob-pct">{{ formatProb(sign === '1' ? a.statisticalProbability.home : sign === 'X' ? a.statisticalProbability.draw : a.statisticalProbability.away) }}</span>
+                          </div>
+                          <div class="prob-bar-wrap" matTooltip="Spelarfördelning">
+                            <span class="prob-bar-label">Publik</span>
+                            <div class="prob-bar">
+                              <div class="prob-fill pub-fill"
+                                   [style.width.%]="(sign === '1' ? a.publicDistribution.home : sign === 'X' ? a.publicDistribution.draw : a.publicDistribution.away) * 100">
+                              </div>
+                            </div>
+                            <span class="prob-pct">{{ formatProb(sign === '1' ? a.publicDistribution.home : sign === 'X' ? a.publicDistribution.draw : a.publicDistribution.away) }}</span>
+                          </div>
+                          @if (a.marketProbability) {
+                            <div class="prob-bar-wrap" matTooltip="Oddsen utan spelbolagets marginal">
+                              <span class="prob-bar-label">Odds</span>
+                              <div class="prob-bar">
+                                <div class="prob-fill stat-fill" [style.width.%]="pct(a.marketProbability, sign) * 100"></div>
+                              </div>
+                              <span class="prob-pct">{{ formatProb(pct(a.marketProbability, sign)) }}</span>
+                            </div>
+                          }
+                          <span class="prob-pct" [class]="valueClass(pct(a.valueRatio, sign))"
+                                matTooltip="Värdekvot: bedömning / folkets andel">
+                            {{ formatValue(pct(a.valueRatio, sign)) }}
+                          </span>
+                        </div>
+                      </div>
+                    }
+                  </div>
+
+                  <p class="reasoning-text">{{ a.reasoning }}</p>
+                </div>
+              }
+            </mat-expansion-panel>
           }
-        </mat-list>
+        </mat-accordion>
       </mat-card-content>
     </mat-card>
   }
 
-  <!-- Tomt tillstånd -->
+  <!-- Tomt tillstånd – visa teckensättning om draw är tillgängligt -->
   @if (!loading && !suggestion) {
-    <mat-card class="empty-card">
-      <mat-card-content>
-        <mat-icon>tune</mat-icon>
-        <p>Välj max antal rader och klicka på "Optimera system".</p>
-        <p class="hint">Algoritmen garderar matcher med lägst Kelly-värde inom din radgräns.</p>
-      </mat-card-content>
-    </mat-card>
+    @if (currentDraw) {
+      <mat-card class="locks-card">
+        <mat-card-header>
+          <mat-card-title>Sätt tecken <span class="optional-label">(valfritt)</span></mat-card-title>
+          <mat-card-subtitle>Välj specifika tecken per match. Inga val = algoritmen bestämmer helt fritt.</mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content>
+          <mat-list>
+            @for (match of currentDraw.matches; track match.eventNumber; let last = $last) {
+              <mat-list-item class="sign-item">
+                <div class="sign-item-content">
+                  <span class="event-num">{{ match.eventNumber }}</span>
+                  <span class="match-name">{{ match.homeTeam }} – {{ match.awayTeam }}</span>
+                  <div class="sign-selector">
+                    @for (sign of signOptions; track sign) {
+                      <button mat-stroked-button
+                              class="sign-btn"
+                              [class.sign-selected]="isOutcomeSelected(match.eventNumber, sign)"
+                              (click)="toggleOutcome(match.eventNumber, sign)">
+                        {{ sign }}
+                      </button>
+                    }
+                  </div>
+                  @if (getOverrideOutcomes(match.eventNumber).length > 0) {
+                    <span class="override-label">{{ overrideLabel(match.eventNumber) }}</span>
+                  }
+                </div>
+              </mat-list-item>
+              @if (!last) { <mat-divider /> }
+            }
+          </mat-list>
+        </mat-card-content>
+      </mat-card>
+    } @else {
+      <mat-card class="empty-card">
+        <mat-card-content>
+          <mat-icon>tune</mat-icon>
+          <p>Välj max antal rader och klicka på "Optimera system".</p>
+          <p class="hint">Du kan också sätta tecken på enskilda matcher innan du optimerar.</p>
+        </mat-card-content>
+      </mat-card>
+    }
   }
 
 </div>

@@ -125,10 +125,15 @@ public class DrawService : IDrawService
         // Använd jackpot om den finns, annars omsättning
         var displayAmount = jackpot > 0 ? jackpot : netSale;
 
+        // Radpris – "rowPrice": "1,00"
+        var rowPrice = ParseSwedishDecimal(node["rowPrice"]?.GetValue<string>());
+        if (rowPrice <= 0) rowPrice = 1m;
+
         // Matcher ligger i "drawEvents" (inte "events")
         var matches = MapMatches(node["drawEvents"]?.AsArray());
 
-        return new Draw(drawNumber, game, closeTime, displayAmount, matches);
+        return new Draw(drawNumber, game, closeTime, displayAmount, matches,
+            Turnover: netSale, JackpotAmount: jackpot, RowPrice: rowPrice);
     }
 
     private List<Match> MapMatches(JsonArray? drawEvents)

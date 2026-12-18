@@ -6,15 +6,20 @@ namespace PoolSpel.Api.Models;
 public record MatchStats(
     string HomeTeam,
     string AwayTeam,
-    string HomeForm,           // t.ex. "WWDLW" – senaste 5 matcher
+    string HomeForm,           // t.ex. "WWDLW" – senaste 5 matcher (alla arenor)
     string AwayForm,
+    string HomeFormHome,       // Form enbart i hemmamatcher (senaste 10 matcherna filtrerade)
+    string AwayFormAway,       // Form enbart i bortamatcher
     List<H2HResult> HeadToHead,
-    double HomeXgAvg,          // xG-snitt senaste 5 matcher
+    double HomeXgAvg,          // xG-snitt (attack) i de senaste matcherna där xG finns – 0 om saknas
     double AwayXgAvg,
+    double HomeXgAgainst,      // xG mot (försvar – lägre = bättre) – 0 om saknas
+    double AwayXgAgainst,
     int? HomeLeaguePosition,
     int? AwayLeaguePosition,
     int HomeInjuries,
-    int AwayInjuries
+    int AwayInjuries,
+    TeamStrengthInput? Strength = null   // Indata till Dixon-Coles-modellen (null = otillräcklig data)
 );
 
 public record H2HResult(
@@ -23,4 +28,27 @@ public record H2HResult(
     string AwayTeam,
     int HomeGoals,
     int AwayGoals
+);
+
+/// <summary>
+/// Förväntade mål per match, redan viktade (krympta mot ligasnittet) och arena-specifika.
+///
+///   HomeScored   = hemmalagets förväntade gjorda mål per hemmamatch
+///   HomeConceded = hemmalagets förväntade insläppta mål per hemmamatch
+///   AwayScored   = bortalagets förväntade gjorda mål per bortamatch
+///   AwayConceded = bortalagets förväntade insläppta mål per bortamatch
+///   LeagueHomeGoals / LeagueAwayGoals = ligans snitt för hemma- resp. bortalag
+///
+/// DataSource beskriver vilka källor som användes ("xg", "goals", "season", "prior").
+/// SampleSize = effektivt antal matcher bakom skattningen (exkl. priorn).
+/// </summary>
+public record TeamStrengthInput(
+    double HomeScored,
+    double HomeConceded,
+    double AwayScored,
+    double AwayConceded,
+    double LeagueHomeGoals,
+    double LeagueAwayGoals,
+    string DataSource,
+    double SampleSize
 );

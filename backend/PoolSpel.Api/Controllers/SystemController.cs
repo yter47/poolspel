@@ -8,10 +8,13 @@ namespace PoolSpel.Api.Controllers;
 [Route("api/system")]
 public class SystemController : ControllerBase
 {
+    private const int MaxAllowedRows = 20000;
+
     private readonly IDrawService _drawService;
     private readonly IFootballStatsService _statsService;
     private readonly IAnalysisService _analysisService;
     private readonly ISystemService _systemService;
+    private readonly IConfiguration _configuration;
     private readonly ILogger<SystemController> _logger;
 
     private static readonly HashSet<string> ValidGames =
@@ -22,20 +25,19 @@ public class SystemController : ControllerBase
         IFootballStatsService statsService,
         IAnalysisService analysisService,
         ISystemService systemService,
+        IConfiguration configuration,
         ILogger<SystemController> logger)
     {
         _drawService = drawService;
         _statsService = statsService;
         _analysisService = analysisService;
         _systemService = systemService;
+        _configuration = configuration;
         _logger = logger;
     }
 
-    /// <summary>
-    /// Optimerar ett system för aktuell omgång baserat på Kelly-kriteriet.
-    /// </summary>
     [HttpPost("{game}")]
-    [ProducesResponseType(typeof(SystemSuggestion), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(OptimizationResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status502BadGateway)]
     public async Task<IActionResult> OptimizeSystem(string game, [FromBody] SystemRequest request)
@@ -43,7 +45,8 @@ public class SystemController : ControllerBase
         if (!ValidGames.Contains(game))
             return BadRequest($"Ogiltigt spel '{game}'.");
 
-        var maxRows = request.MaxRows is > 0 ? request.MaxRows : 96;
+        var maxRows = Math.Clamp(request.MaxRows is > 0 ? request.MaxRows : 96, 1, MaxAllowedRows);
+        double? risk = request.Risk is { } r ? Math.Clamp(r, 0, 1) : null;
 
         try
         {
@@ -53,10 +56,12 @@ public class SystemController : ControllerBase
                 _statsService.GetMatchStatsAsync(m.HomeTeam, m.AwayTeam, m.StartTime));
             var stats = (await Task.WhenAll(statsTasks)).ToList();
 
+            // Claude-justeringarna cachas per omgång, så omoptimering med annan budget är snabb
             var analyses = await _analysisService.AnalyzeDrawAsync(draw, stats);
-            var suggestion = _systemService.OptimizeSystem(analyses, maxRows);
+            var pool = SystemEvaluator.FromDraw(draw, _configuration);
+            var suggestion = _systemService.OptimizeSystem(analyses, maxRows, request.OverriddenEvents, risk, pool);
 
-            return Ok(suggestion);
+            return Ok(new OptimizationResult(suggestion, analyses));
         }
         catch (TaskCanceledException)
         {
@@ -70,5 +75,6 @@ public class SystemController : ControllerBase
         }
     }
 
-    public record SystemRequest(int MaxRows = 96);
+    /// <param name="Risk">0–1 (0 = värde/skrällar, 1 = säkrast). null = automatiskt (högst förväntad återbetalning).</param>
+    public record SystemRequest(int MaxRows = 96, List<MatchOverride>? OverriddenEvents = null, double? Risk = null);
 }

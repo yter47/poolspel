@@ -5,6 +5,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PoolSpel.Api", "PoolSpel.Api\PoolSpel.Api.csproj", "{1827A560-C108-4663-979D-36D871C289CD}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PoolSpel.Api.Tests", "PoolSpel.Api.Tests\PoolSpel.Api.Tests.csproj", "{39D7C652-CD5D-4066-9488-7D7882802E43}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -27,6 +29,18 @@ Global
 		{1827A560-C108-4663-979D-36D871C289CD}.Release|x64.Build.0 = Release|Any CPU
 		{1827A560-C108-4663-979D-36D871C289CD}.Release|x86.ActiveCfg = Release|Any CPU
 		{1827A560-C108-4663-979D-36D871C289CD}.Release|x86.Build.0 = Release|Any CPU
+		{39D7C652-CD5D-4066-9488-7D7882802E43}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{39D7C652-CD5D-4066-9488-7D7882802E43}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{39D7C652-CD5D-4066-9488-7D7882802E43}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{39D7C652-CD5D-4066-9488-7D7882802E43}.Debug|x64.Build.0 = Debug|Any CPU
+		{39D7C652-CD5D-4066-9488-7D7882802E43}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{39D7C652-CD5D-4066-9488-7D7882802E43}.Debug|x86.Build.0 = Debug|Any CPU
+		{39D7C652-CD5D-4066-9488-7D7882802E43}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{39D7C652-CD5D-4066-9488-7D7882802E43}.Release|Any CPU.Build.0 = Release|Any CPU
+		{39D7C652-CD5D-4066-9488-7D7882802E43}.Release|x64.ActiveCfg = Release|Any CPU
+		{39D7C652-CD5D-4066-9488-7D7882802E43}.Release|x64.Build.0 = Release|Any CPU
+		{39D7C652-CD5D-4066-9488-7D7882802E43}.Release|x86.ActiveCfg = Release|Any CPU
+		{39D7C652-CD5D-4066-9488-7D7882802E43}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

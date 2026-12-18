@@ -1,0 +1,50 @@
+using Microsoft.EntityFrameworkCore;
+using PoolSpel.Api.Data.Entities;
+
+namespace PoolSpel.Api.Data;
+
+public class PoolSpelDbContext(DbContextOptions<PoolSpelDbContext> options) : DbContext(options)
+{
+    public DbSet<RoundEntity> Rounds => Set<RoundEntity>();
+    public DbSet<SystemEntity> Systems => Set<SystemEntity>();
+    public DbSet<OutcomeEntity> Outcomes => Set<OutcomeEntity>();
+    public DbSet<SystemResultEntity> SystemResults => Set<SystemResultEntity>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<RoundEntity>(e =>
+        {
+            e.ToTable("rounds");
+            e.HasKey(r => r.Id);
+            e.Property(r => r.DrawNumber).IsRequired();
+            e.Property(r => r.GameType).IsRequired();
+            e.HasIndex(r => new { r.DrawNumber, r.GameType }).IsUnique();
+            e.HasMany(r => r.Systems).WithOne(s => s.Round).HasForeignKey(s => s.RoundId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(r => r.Outcome).WithOne(o => o.Round).HasForeignKey<OutcomeEntity>(o => o.RoundId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SystemEntity>(e =>
+        {
+            e.ToTable("systems");
+            e.HasKey(s => s.Id);
+            e.Property(s => s.SelectionsJson).HasColumnType("jsonb");
+            e.Property(s => s.AnalysisJson).HasColumnType("jsonb");
+            e.HasOne(s => s.SystemResult).WithOne(r => r.System).HasForeignKey<SystemResultEntity>(r => r.SystemId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OutcomeEntity>(e =>
+        {
+            e.ToTable("outcomes");
+            e.HasKey(o => o.Id);
+            e.Property(o => o.CorrectSignsJson).HasColumnType("jsonb");
+            e.Property(o => o.PrizeDistributionJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SystemResultEntity>(e =>
+        {
+            e.ToTable("system_results");
+            e.HasKey(r => r.Id);
+            e.Property(r => r.RowResultsJson).HasColumnType("jsonb");
+        });
+    }
+}

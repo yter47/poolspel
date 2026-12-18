@@ -16,6 +16,24 @@ Data hämtas från Svenska Spels öppna API och presenteras med odds och spelarf
 
 ## Kom igång
 
+### Snabbstart (Windows)
+
+Dubbelklicka på **`start.cmd`** i projektroten. Det startar backend och frontend i varsitt
+fönster, installerar npm-paket första gången och öppnar http://localhost:4200 när allt är redo.
+PostgreSQL måste vara igång. Stoppa med **`stop.cmd`** eller genom att stänga fönstren.
+
+Från en terminal (PowerShell eller Git Bash):
+
+```bash
+./start.cmd              # starta allt
+./start.cmd -NoBrowser   # starta utan att öppna webbläsaren
+./stop.cmd               # stoppa
+```
+
+Vill du kunna skriva `poolspel` var som helst i Git Bash, lägg till en funktion i `~/.bashrc`
+som anropar `powershell.exe -NoProfile -ExecutionPolicy Bypass -File <sökväg>\start.ps1`
+(med `-Stop` eller `-NoBrowser` vid behov).
+
 ### Förutsättningar
 
 - [.NET 8 SDK](https://dotnet.microsoft.com/download)

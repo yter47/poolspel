@@ -30,6 +30,20 @@ public class ApiFootballClient
     }
 
     /// <summary>
+    /// Hämtar matchstatistik för en avslutad fixture. Här (och bara här) finns xG,
+    /// som statistiktypen "expected_goals" per lag – och bara för ligor där API-Football
+    /// har xG-täckning. Fixture-listan (/fixtures) innehåller inte xG.
+    /// OBS: 1 anrop per fixture – resultatet ändras aldrig, så cacha länge.
+    /// </summary>
+    public async Task<JsonNode?> GetFixtureStatisticsAsync(int fixtureId)
+    {
+        _logger.LogDebug("Hämtar matchstatistik för fixture {FixtureId}", fixtureId);
+        var response = await _httpClient.GetAsync($"fixtures/statistics?fixture={fixtureId}");
+        response.EnsureSuccessStatusCode();
+        return JsonNode.Parse(await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>
     /// Söker efter ett lag via namn och returnerar matchande lag-IDs.
     /// </summary>
     public async Task<JsonNode?> SearchTeamAsync(string teamName)
@@ -53,7 +67,34 @@ public class ApiFootballClient
     }
 
     /// <summary>
-    /// Hämtar skadelistan för ett lag.
+    /// Hämtar tabellställning för en liga och säsong.
+    /// Svarar med rankad lista per lag-ID.
+    /// OBS: 1 anrop per liga – cachelagras per omgång.
+    /// </summary>
+    public async Task<JsonNode?> GetStandingsAsync(int leagueId, int season)
+    {
+        _logger.LogDebug("Hämtar tabell för liga {LeagueId}, säsong {Season}", leagueId, season);
+        var response = await _httpClient.GetAsync($"standings?league={leagueId}&season={season}");
+        response.EnsureSuccessStatusCode();
+        return JsonNode.Parse(await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>
+    /// Hämtar nästa inplanerade fixture för ett lag (ej avslutad).
+    /// Används för att få fixture-ID inför skade-hämtning.
+    /// OBS: 1 anrop per lag – cachelagras 60 min.
+    /// </summary>
+    public async Task<JsonNode?> GetNextFixtureAsync(int teamId)
+    {
+        _logger.LogDebug("Hämtar nästa fixture för lag-ID {TeamId}", teamId);
+        var response = await _httpClient.GetAsync($"fixtures?team={teamId}&next=1");
+        response.EnsureSuccessStatusCode();
+        return JsonNode.Parse(await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>
+    /// Hämtar skadelistan för ett lag i en specifik fixture.
+    /// OBS: 1 anrop per lag – kräver fixture-ID från GetNextFixtureAsync.
     /// </summary>
     public async Task<JsonNode?> GetInjuriesAsync(int teamId, int fixtureId)
     {
