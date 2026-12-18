@@ -1,242 +1,178 @@
-<div class="analysis-container">
+<div class="stack">
 
-  <!-- Header-kort -->
-  <mat-card class="header-card">
-    <mat-card-header>
-      <mat-card-title>Värdeanalys</mat-card-title>
-      <mat-card-subtitle>Odds utan marginal + Dixon-Coles-modell + begränsad Claude-justering, jämfört med folkets fördelning</mat-card-subtitle>
-    </mat-card-header>
-    <mat-card-content>
-      <div class="controls-bar">
-        <mat-button-toggle-group
-          [value]="selectedGame"
-          (change)="onGameChange($event.value)"
-          aria-label="Välj spel">
-          <mat-button-toggle value="stryktipset">Stryktipset</mat-button-toggle>
-          <mat-button-toggle value="europatipset">Europatipset</mat-button-toggle>
-        </mat-button-toggle-group>
+  <section class="page-head">
+    <div>
+      <p class="eyebrow">Värdeanalys</p>
+      <h1>Var finns värdet?</h1>
+      <p class="lead">
+        Oddsen utan marginal vägs ihop med en Dixon-Coles-modell och en begränsad Claude-justering,
+        och jämförs sedan med hur folket har spelat.
+      </p>
+    </div>
+  </section>
 
-        <button mat-raised-button color="primary" (click)="analyze()" [disabled]="loading">
-          <mat-icon>psychology</mat-icon>
-          Analysera omgång
-        </button>
-      </div>
-    </mat-card-content>
-  </mat-card>
+  <section class="panel">
+    <div class="toolbar">
+      <app-segmented [options]="gameOptions" [value]="selectedGame"
+                     (valueChange)="onGameChange($any($event))" ariaLabel="Välj spel" />
+      <button class="btn btn-primary btn-cta push-right" (click)="analyze()" [disabled]="loading">
+        <mat-icon>{{ loading ? 'hourglass_top' : 'insights' }}</mat-icon>
+        {{ loading ? 'Analyserar…' : 'Analysera omgång' }}
+      </button>
+    </div>
+  </section>
 
-  <!-- Laddningsindikator -->
   @if (loading) {
-    <div class="spinner-wrapper">
-      <mat-spinner diameter="48" />
-      <p class="loading-text">Hämtar statistik och analyserar matcher… (kan ta 10–60 sekunder)</p>
+    <div class="loading">
+      <mat-spinner diameter="40" />
+      <span>Hämtar statistik och analyserar matcherna…<br><span class="faint">Det kan ta 10–60 sekunder.</span></span>
     </div>
   }
 
-  <!-- Analystabell -->
   @if (!loading && analyses.length > 0) {
-    <!-- Filterkontroller -->
-    <mat-card class="filter-card">
-      <mat-card-content>
-        <div class="filter-bar">
-          <div class="filter-group">
-            <span class="filter-label">Säkerhet:</span>
-            <mat-button-toggle-group [(ngModel)]="confidenceFilter" aria-label="Filtrera säkerhet">
-              <mat-button-toggle value="all">Alla</mat-button-toggle>
-              <mat-button-toggle value="high">Hög</mat-button-toggle>
-              <mat-button-toggle value="medium">Medel</mat-button-toggle>
-              <mat-button-toggle value="low">Låg</mat-button-toggle>
-            </mat-button-toggle-group>
+    <!-- Filter och sortering -->
+    <section class="panel">
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <span class="toolbar-label">Sortera</span>
+          <div class="chips scroll-x">
+            @for (s of sortOptions; track s.key) {
+              <button class="chip-btn" [class.active]="sortColumn === s.key" (click)="setSort(s.key)">
+                {{ s.label }}
+                @if (sortColumn === s.key && s.key !== null) {
+                  <mat-icon>{{ sortDir === 'desc' ? 'south' : 'north' }}</mat-icon>
+                }
+              </button>
+            }
           </div>
+        </div>
 
-          <div class="filter-group">
-            <span class="filter-label">Min. edge: <strong>{{ minEdge }}pp</strong></span>
-            <mat-slider min="0" max="20" step="1" class="edge-slider">
-              <input matSliderThumb [(ngModel)]="minEdge" />
-            </mat-slider>
+        <div class="toolbar-group">
+          <span class="toolbar-label">Säkerhet</span>
+          <div class="chips scroll-x">
+            @for (c of confidenceOptions; track c.value) {
+              <button class="chip-btn" [class.active]="confidenceFilter === c.value"
+                      (click)="confidenceFilter = c.value">{{ c.label }}</button>
+            }
           </div>
+        </div>
 
+        <div class="toolbar-group">
+          <span class="toolbar-label">Min. edge {{ minEdge }} pe</span>
+          <mat-slider min="0" max="20" step="1" class="edge-slider">
+            <input matSliderThumb [(ngModel)]="minEdge" aria-label="Minsta edge i procentenheter" />
+          </mat-slider>
+        </div>
+
+        <span class="result-count">
+          {{ filteredAndSorted.length }} av {{ analyses.length }} matcher
           @if (activeFilterCount > 0) {
-            <button mat-stroked-button (click)="resetFilters()">
-              <mat-icon>clear</mat-icon>
-              Rensa filter
-            </button>
+            · <a href="" (click)="$event.preventDefault(); resetFilters()">Rensa</a>
+          }
+        </span>
+      </div>
+    </section>
+
+    <div class="cards-grid">
+      @for (a of filteredAndSorted; track a.eventNumber) {
+        <article class="panel a-card">
+          <div class="a-head">
+            <span class="match-num">{{ a.eventNumber }}</span>
+            <div class="teams">
+              <span class="team">{{ a.homeTeam }}</span>
+              <span class="team away">{{ a.awayTeam }}</span>
+            </div>
+            <div class="picks">
+              <span class="pick" matTooltip="Troligast utfall"><small>Troligast</small><b>{{ a.recommendation }}</b></span>
+              @if (a.valuePick !== a.recommendation) {
+                <span class="pick value" matTooltip="Bäst värde bland rimliga utfall"><small>Värde</small><b>{{ a.valuePick }}</b></span>
+              }
+            </div>
+          </div>
+
+          <div class="tags">
+            <span class="tag" [class.good]="a.confidence === 'high'" [class.warn]="a.confidence === 'medium'"
+                  [class.bad]="a.confidence === 'low'">
+              {{ confidenceLabel(a.confidence) }} säkerhet
+            </span>
+            @if (hasAdjustment(a)) {
+              <span class="tag ai" [matTooltip]="statisticalTooltip(a)"><mat-icon>auto_awesome</mat-icon>AI-justerad</span>
+            }
+            @if (poissonAgreement(a) === 'disagree') {
+              <span class="tag warn"><mat-icon>call_split</mat-icon>Modellen tror på {{ poissonFavorite(a.poissonProbability!) }}</span>
+            }
+          </div>
+
+          <div class="prob-cols">
+            @for (s of signs; track s) {
+              <div class="prob-col" [class.is-value]="s === a.valuePick && pick(a.valueRatio, s) >= 1.1"
+                   [class.is-rec]="s === a.recommendation">
+                <div class="pc-top">
+                  <span class="pc-sign">{{ s }}</span>
+                  <span [class]="ratioClass(pick(a.valueRatio, s))"
+                        matTooltip="Bedömning / folkets andel">{{ formatRatio(pick(a.valueRatio, s)) }}</span>
+                </div>
+                <span class="pc-main">{{ formatProb(pick(a.statisticalProbability, s)) }}</span>
+                <div class="dual">
+                  <div class="meter"><i class="c-ours" [style.width.%]="pick(a.statisticalProbability, s) * 100"></i></div>
+                  <div class="meter"><i class="c-public" [style.width.%]="pick(a.publicDistribution, s) * 100"></i></div>
+                </div>
+                <div class="pc-line"><span>Folket</span><span>{{ formatProb(pick(a.publicDistribution, s)) }}</span></div>
+                @if (a.marketProbability) {
+                  <div class="pc-line"><span>Odds</span><span>{{ formatProb(pick(a.marketProbability, s)) }}</span></div>
+                }
+                <div class="pc-line">
+                  <span>Edge</span>
+                  <span [class]="edgeClass(pick(a.valueEdge, s))">{{ formatEdge(pick(a.valueEdge, s)) }}</span>
+                </div>
+              </div>
+            }
+          </div>
+
+          @if (a.reasoning) {
+            <p class="reasoning" [class.open]="expanded.has(a.eventNumber)" (click)="toggleExpanded(a.eventNumber)">
+              {{ a.reasoning }}
+            </p>
           }
 
-          <span class="filter-result-count">
-            Visar {{ filteredAndSorted.length }} / {{ analyses.length }} matcher
-          </span>
-        </div>
-      </mat-card-content>
-    </mat-card>
-
-    <mat-card class="table-card">
-      <mat-card-header>
-        <mat-card-title>{{ gameLabel }} – {{ analyses.length }} matcher analyserade</mat-card-title>
-      </mat-card-header>
-      <mat-card-content class="table-responsive">
-        <table mat-table [dataSource]="filteredAndSorted" class="analysis-table">
-
-          <!-- # -->
-          <ng-container matColumnDef="event">
-            <th mat-header-cell *matHeaderCellDef>#</th>
-            <td mat-cell *matCellDef="let a">{{ a.eventNumber }}</td>
-          </ng-container>
-
-          <!-- Match -->
-          <ng-container matColumnDef="match">
-            <th mat-header-cell *matHeaderCellDef>Match</th>
-            <td mat-cell *matCellDef="let a" class="match-cell">
-              {{ a.homeTeam }} – {{ a.awayTeam }}
-            </td>
-          </ng-container>
-
-          <!-- Folk 1/X/2 -->
-          <ng-container matColumnDef="public">
-            <th mat-header-cell *matHeaderCellDef>Folk 1/X/2</th>
-            <td mat-cell *matCellDef="let a" class="prob-cell">
-              {{ formatProb(a.publicDistribution.home) }} /
-              {{ formatProb(a.publicDistribution.draw) }} /
-              {{ formatProb(a.publicDistribution.away) }}
-            </td>
-          </ng-container>
-
-          <!-- Odds utan marginal -->
-          <ng-container matColumnDef="market">
-            <th mat-header-cell *matHeaderCellDef matTooltip="Oddsen med spelbolagets marginal borttagen">Odds 1/X/2</th>
-            <td mat-cell *matCellDef="let a" class="prob-cell" [matTooltip]="marketTooltip(a)">
-              @if (a.marketProbability) {
-                {{ formatProb(a.marketProbability.home) }} /
-                {{ formatProb(a.marketProbability.draw) }} /
-                {{ formatProb(a.marketProbability.away) }}
-              } @else {
-                <span class="poisson-nodata">–</span>
+          <div class="model-foot">
+            @if (a.poissonProbability) {
+              <span [class]="poissonAgreement(a)">
+                Modell {{ formatProb(a.poissonProbability.home) }} · {{ formatProb(a.poissonProbability.draw) }} · {{ formatProb(a.poissonProbability.away) }}
+              </span>
+            } @else {
+              <span>Modell: statistik saknas</span>
+            }
+            @if (a.model) {
+              @if (a.poissonProbability && a.model.lambdaHome > 0) {
+                <span>Förv. mål {{ a.model.lambdaHome | number:'1.2-2' }}–{{ a.model.lambdaAway | number:'1.2-2' }}</span>
+                <span>{{ sourceLabel(a.model.dataSource) }}, ≈{{ a.model.sampleSize | number:'1.0-0' }} matcher</span>
               }
-            </td>
-          </ng-container>
-
-          <!-- Slutlig bedömning 1/X/2 -->
-          <ng-container matColumnDef="statistical">
-            <th mat-header-cell *matHeaderCellDef matTooltip="Sammanvägd bedömning – används för värde och system">Bedömning 1/X/2</th>
-            <td mat-cell *matCellDef="let a" class="prob-cell" [matTooltip]="statisticalTooltip(a)">
-              {{ formatProb(a.statisticalProbability.home) }} /
-              {{ formatProb(a.statisticalProbability.draw) }} /
-              {{ formatProb(a.statisticalProbability.away) }}
-              @if (hasAdjustment(a)) {
-                <span class="adjust-chip">AI</span>
+              @if (a.model.overround !== null) {
+                <span>Marginal {{ a.model.overround * 100 | number:'1.1-1' }} %</span>
               }
-            </td>
-          </ng-container>
-
-          <!-- Värdekvot – sorteringsbar -->
-          <ng-container matColumnDef="valueRatio">
-            <th mat-header-cell *matHeaderCellDef class="sortable-header" (click)="toggleSort('value')"
-                matTooltip="Bedömning / folkets andel. Över 1 = underspelat, och kvoterna multipliceras längs raden.">
-              Värde 1/X/2
-              <mat-icon class="sort-icon">{{ sortIcon('value') }}</mat-icon>
-            </th>
-            <td mat-cell *matCellDef="let a">
-              <span [class]="ratioClass(a.valueRatio.home)">{{ formatRatio(a.valueRatio.home) }}</span> /
-              <span [class]="ratioClass(a.valueRatio.draw)">{{ formatRatio(a.valueRatio.draw) }}</span> /
-              <span [class]="ratioClass(a.valueRatio.away)">{{ formatRatio(a.valueRatio.away) }}</span>
-            </td>
-          </ng-container>
-
-          <!-- Value Edge – sorteringsbar -->
-          <ng-container matColumnDef="valueEdge">
-            <th mat-header-cell *matHeaderCellDef class="sortable-header" (click)="toggleSort('edge')">
-              Edge 1/X/2
-              <mat-icon class="sort-icon">{{ sortIcon('edge') }}</mat-icon>
-            </th>
-            <td mat-cell *matCellDef="let a">
-              <span [class]="edgeClass(a.valueEdge.home)">{{ formatEdge(a.valueEdge.home) }}</span> /
-              <span [class]="edgeClass(a.valueEdge.draw)">{{ formatEdge(a.valueEdge.draw) }}</span> /
-              <span [class]="edgeClass(a.valueEdge.away)">{{ formatEdge(a.valueEdge.away) }}</span>
-            </td>
-          </ng-container>
-
-          <!-- Poisson-modell -->
-          <ng-container matColumnDef="poisson">
-            <th mat-header-cell *matHeaderCellDef
-                matTooltip="Dixon-Coles-modell på xG/mål mot ligasnittet. Grön = samma favorit som oddsen, orange = avviker.">
-              Modell
-            </th>
-            <td mat-cell *matCellDef="let a">
-              @if (a.poissonProbability) {
-                <span class="poisson-cell"
-                      [class.poisson-agree]="poissonAgreement(a) === 'agree'"
-                      [class.poisson-disagree]="poissonAgreement(a) === 'disagree'"
-                      [matTooltip]="poissonTooltip(a)"
-                      matTooltipClass="poisson-tooltip">
-                  <strong>{{ poissonFavorite(a.poissonProbability) }}</strong>
-                  <span class="poisson-pct">
-                    {{ formatProb(a.poissonProbability.home) }} /
-                    {{ formatProb(a.poissonProbability.draw) }} /
-                    {{ formatProb(a.poissonProbability.away) }}
-                  </span>
-                </span>
-              } @else {
-                <span class="poisson-nodata" matTooltip="Statistik saknas för matchen">–</span>
-              }
-            </td>
-          </ng-container>
-
-          <!-- Rekommendation -->
-          <ng-container matColumnDef="recommendation">
-            <th mat-header-cell *matHeaderCellDef matTooltip="Troligast / bäst värde">Rek.</th>
-            <td mat-cell *matCellDef="let a">
-              <span class="recommendation-badge" matTooltip="Troligast utfall">{{ a.recommendation }}</span>
-              @if (a.valuePick !== a.recommendation) {
-                <span class="recommendation-badge value-positive" matTooltip="Bäst värde (högst kvot bland rimliga utfall)">{{ a.valuePick }}</span>
-              }
-            </td>
-          </ng-container>
-
-          <!-- Confidence – sorteringsbar -->
-          <ng-container matColumnDef="confidence">
-            <th mat-header-cell *matHeaderCellDef class="sortable-header" (click)="toggleSort('confidence')">
-              Säkerhet
-              <mat-icon class="sort-icon">{{ sortIcon('confidence') }}</mat-icon>
-            </th>
-            <td mat-cell *matCellDef="let a">
-              <mat-chip [color]="confidenceColor(a.confidence)" highlighted>
-                {{ confidenceLabel(a.confidence) }}
-              </mat-chip>
-            </td>
-          </ng-container>
-
-          <!-- Motivering -->
-          <ng-container matColumnDef="reasoning">
-            <th mat-header-cell *matHeaderCellDef>Motivering</th>
-            <td mat-cell *matCellDef="let a" class="reasoning-cell"
-                [matTooltip]="a.reasoning" matTooltipShowDelay="300">
-              {{ a.reasoning }}
-            </td>
-          </ng-container>
-
-          <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
-          <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
-        </table>
-
-        @if (filteredAndSorted.length === 0) {
-          <div class="no-results">
-            <mat-icon>search_off</mat-icon>
-            <p>Inga matcher matchar nuvarande filter.</p>
-            <button mat-stroked-button (click)="resetFilters()">Rensa filter</button>
+            }
           </div>
-        }
-      </mat-card-content>
-    </mat-card>
+        </article>
+      }
+    </div>
+
+    @if (filteredAndSorted.length === 0) {
+      <section class="panel empty">
+        <div class="empty-icon"><mat-icon>search_off</mat-icon></div>
+        <h3>Inga matcher matchar filtret</h3>
+        <button class="btn btn-ghost btn-sm" (click)="resetFilters()"><mat-icon>clear</mat-icon>Rensa filter</button>
+      </section>
+    }
   }
 
-  <!-- Tomt tillstånd -->
   @if (!loading && analyses.length === 0) {
-    <mat-card class="empty-card">
-      <mat-card-content>
-        <mat-icon>analytics</mat-icon>
-        <p>Klicka på "Analysera omgång" för att starta AI-analysen.</p>
-        <p class="hint">Analysen räknar bort oddsens marginal, kör en Dixon-Coles-modell på statistik från API-Football och låter Claude justera där underlaget motiverar det.</p>
-      </mat-card-content>
-    </mat-card>
+    <section class="panel empty">
+      <div class="empty-icon"><mat-icon>insights</mat-icon></div>
+      <h3>Ingen analys ännu</h3>
+      <p>Tryck på <strong>Analysera omgång</strong>. Oddsens marginal räknas bort, en Dixon-Coles-modell körs på
+        statistik från API-Football och Claude justerar där underlaget motiverar det.</p>
+    </section>
   }
 
 </div>

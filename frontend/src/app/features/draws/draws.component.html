@@ -1,144 +1,110 @@
-<div class="draws-container">
+<div class="stack">
 
-  <!-- =====================================================================
-       Spel-toggle: Stryktipset / Europatipset
-  ====================================================================== -->
-  <div class="game-toggle-bar">
-    <mat-button-toggle-group
-      [value]="selectedGame"
-      (change)="onGameChange($event.value)"
-      aria-label="Välj spel">
-      <mat-button-toggle value="stryktipset">Stryktipset</mat-button-toggle>
-      <mat-button-toggle value="europatipset">Europatipset</mat-button-toggle>
-    </mat-button-toggle-group>
-  </div>
+  <section class="page-head">
+    <div>
+      <p class="eyebrow">Aktuell omgång</p>
+      <h1>{{ gameLabel }}</h1>
+    </div>
+    <app-segmented [options]="gameOptions" [value]="selectedGame"
+                   (valueChange)="onGameChange($any($event))" ariaLabel="Välj spel" />
+  </section>
 
-  <!-- =====================================================================
-       Laddningsindikator
-  ====================================================================== -->
   @if (loading) {
-    <div class="spinner-wrapper">
-      <mat-spinner diameter="48" />
-      <p class="loading-text">Hämtar omgångsdata…</p>
+    <div class="loading">
+      <mat-spinner diameter="40" />
+      <span>Hämtar omgången…</span>
     </div>
   }
 
-  <!-- =====================================================================
-       Omgångsinformation – visas när data finns
-  ====================================================================== -->
   @if (!loading && draw) {
-    <mat-card class="draw-header-card">
-      <mat-card-header>
-        <mat-card-title>{{ gameLabel }} – omgång {{ draw.drawNumber }}</mat-card-title>
-        <mat-card-subtitle>
-          Sista inlämning: {{ draw.closeTime | date:'d MMMM yyyy, HH:mm':'':'sv' }}
-        </mat-card-subtitle>
-      </mat-card-header>
-      <mat-card-content>
-        <div class="draw-meta">
-          <span class="meta-label">Jackpot / Pott:</span>
-          <span class="meta-value jackpot">{{ formatJackpot(draw.jackpot) }}</span>
+    <!-- Hero med nyckeltal -->
+    <section class="panel hero">
+      <div class="hero-top">
+        <div>
+          <p class="eyebrow faint">Omgång</p>
+          <div class="hero-number">{{ draw.drawNumber }}</div>
         </div>
-        <div class="draw-meta">
-          <span class="meta-label">Antal matcher:</span>
-          <span class="meta-value">{{ draw.matches.length }}</span>
+        <span class="countdown" [class.closed]="isClosed">
+          <span class="dot"></span>{{ countdown }}
+        </span>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi hl wide">
+          <span class="kpi-label">Omsättning</span>
+          <span class="kpi-value grad">{{ formatSek(draw.turnover ?? draw.jackpot) }}</span>
         </div>
-      </mat-card-content>
-    </mat-card>
+        @if (draw.jackpotAmount) {
+          <div class="kpi">
+            <span class="kpi-label">Jackpot</span>
+            <span class="kpi-value">{{ formatSek(draw.jackpotAmount) }}</span>
+          </div>
+        }
+        <div class="kpi">
+          <span class="kpi-label">Sista inlämning</span>
+          <span class="kpi-value sm">{{ draw.closeTime | date:'EEE d MMM, HH:mm':'':'sv' }}</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">Matcher</span>
+          <span class="kpi-value">{{ draw.matches.length }}</span>
+        </div>
+      </div>
+    </section>
 
-    <!-- ==================================================================
-         Matchtabell
-    =================================================================== -->
-    <mat-card class="matches-card">
-      <mat-card-header>
-        <mat-card-title>Matcher &amp; odds</mat-card-title>
-      </mat-card-header>
-      <mat-card-content class="table-responsive">
-        <table mat-table [dataSource]="matches" class="matches-table">
+    <!-- Matcher -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">Matcher &amp; odds</h2>
+          <p class="panel-sub">
+            Odds och hur folket har spelat. <span class="legend-under">Grön ruta</span> = folket spelar tecknet
+            klart mindre än oddsen antyder.
+          </p>
+        </div>
+      </div>
 
-          <!-- Kolumn: # -->
-          <ng-container matColumnDef="event">
-            <th mat-header-cell *matHeaderCellDef>#</th>
-            <td mat-cell *matCellDef="let match">{{ match.eventNumber }}</td>
-          </ng-container>
+      <div class="list-legend" aria-hidden="true">
+        <span>#</span>
+        <span>Match</span>
+        <span>Start</span>
+        <span class="legend-signs"><span>1</span><span>X</span><span>2</span></span>
+      </div>
 
-          <!-- Kolumn: Match -->
-          <ng-container matColumnDef="match">
-            <th mat-header-cell *matHeaderCellDef>Match</th>
-            <td mat-cell *matCellDef="let match" class="match-name">
-              {{ match.homeTeam }} – {{ match.awayTeam }}
-            </td>
-          </ng-container>
+      <div class="match-list">
+        @for (m of matches; track m.eventNumber) {
+          <article class="match-row">
+            <span class="match-num">{{ m.eventNumber }}</span>
+            <div class="teams">
+              <span class="team">{{ m.homeTeam }}</span>
+              <span class="team away">{{ m.awayTeam }}</span>
+            </div>
+            <time class="match-time">{{ m.startTime | date:'EEE HH:mm':'':'sv' }}</time>
 
-          <!-- Kolumn: Datum/tid -->
-          <ng-container matColumnDef="startTime">
-            <th mat-header-cell *matHeaderCellDef>Datum &amp; tid</th>
-            <td mat-cell *matCellDef="let match">
-              {{ match.startTime | date:'d MMM, HH:mm':'':'sv' }}
-            </td>
-          </ng-container>
-
-          <!-- Odds-kolumner -->
-          <ng-container matColumnDef="odds1">
-            <th mat-header-cell *matHeaderCellDef class="odds-header">Odds 1</th>
-            <td mat-cell *matCellDef="let match" class="odds-cell">
-              {{ formatOdds(match.odds.home) }}
-            </td>
-          </ng-container>
-
-          <ng-container matColumnDef="oddsX">
-            <th mat-header-cell *matHeaderCellDef class="odds-header">Odds X</th>
-            <td mat-cell *matCellDef="let match" class="odds-cell">
-              {{ formatOdds(match.odds.draw) }}
-            </td>
-          </ng-container>
-
-          <ng-container matColumnDef="odds2">
-            <th mat-header-cell *matHeaderCellDef class="odds-header">Odds 2</th>
-            <td mat-cell *matCellDef="let match" class="odds-cell">
-              {{ formatOdds(match.odds.away) }}
-            </td>
-          </ng-container>
-
-          <!-- Fördelning-kolumner -->
-          <ng-container matColumnDef="dist1">
-            <th mat-header-cell *matHeaderCellDef class="dist-header">Fördeln. 1</th>
-            <td mat-cell *matCellDef="let match" class="dist-cell">
-              {{ formatPercent(match.distribution?.home) }}
-            </td>
-          </ng-container>
-
-          <ng-container matColumnDef="distX">
-            <th mat-header-cell *matHeaderCellDef class="dist-header">Fördeln. X</th>
-            <td mat-cell *matCellDef="let match" class="dist-cell">
-              {{ formatPercent(match.distribution?.draw) }}
-            </td>
-          </ng-container>
-
-          <ng-container matColumnDef="dist2">
-            <th mat-header-cell *matHeaderCellDef class="dist-header">Fördeln. 2</th>
-            <td mat-cell *matCellDef="let match" class="dist-cell">
-              {{ formatPercent(match.distribution?.away) }}
-            </td>
-          </ng-container>
-
-          <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
-          <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
-        </table>
-      </mat-card-content>
-    </mat-card>
+            <div class="signs3">
+              @for (s of signs; track s) {
+                <div class="sign-cell" [class.under]="isUnder(m, s)" [matTooltip]="signTooltip(m, s)">
+                  <div class="sc-top">
+                    <span class="sc-sign">{{ s }}</span>
+                    <span class="sc-odds">{{ formatOdds(oddsOf(m, s)) }}</span>
+                  </div>
+                  <div class="meter"><i [style.width.%]="publicOf(m, s)"></i></div>
+                  <span class="sc-public">{{ formatPercent(publicOf(m, s)) }} folket</span>
+                </div>
+              }
+            </div>
+          </article>
+        }
+      </div>
+    </section>
   }
 
-  <!-- =====================================================================
-       Tomt tillstånd – ingen data och inte laddar
-  ====================================================================== -->
   @if (!loading && !draw) {
-    <mat-card class="empty-card">
-      <mat-card-content>
-        <mat-icon>sports_soccer</mat-icon>
-        <p>Ingen omgångsdata tillgänglig. Kontrollera att backend körs på port 5000.</p>
-      </mat-card-content>
-    </mat-card>
+    <section class="panel empty">
+      <div class="empty-icon"><mat-icon>sports_soccer</mat-icon></div>
+      <h3>Ingen omgång hittades</h3>
+      <p>Kontrollera att backend körs på port 5000 och försök igen.</p>
+      <button class="btn btn-ghost btn-sm" (click)="loadDraw()"><mat-icon>refresh</mat-icon>Försök igen</button>
+    </section>
   }
 
 </div>

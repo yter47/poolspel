@@ -1,18 +1,9 @@
 import { Component, inject, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { MatCardModule } from '@angular/material/card';
-import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatIconModule } from '@angular/material/icon';
-import { MatListModule } from '@angular/material/list';
-import { MatDividerModule } from '@angular/material/divider';
-import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { MatInputModule } from '@angular/material/input';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatExpansionModule } from '@angular/material/expansion';
 import { MatSliderModule } from '@angular/material/slider';
 import { FormsModule } from '@angular/forms';
 import { SystemService } from '../../core/services/system.service';
@@ -20,27 +11,21 @@ import { DrawService } from '../../core/services/draw.service';
 import { SavedSystemService } from '../../core/services/saved-system.service';
 import { SystemSuggestion, MatchAnalysis } from '../../core/models/system.model';
 import { Draw, GameType } from '../../core/models/draw.model';
+import { GAME_OPTIONS, SegmentedComponent } from '../../shared/segmented.component';
 
 @Component({
   selector: 'app-system',
   standalone: true,
   imports: [
-    CommonModule,
+    CurrencyPipe,
+    DecimalPipe,
     FormsModule,
-    MatCardModule,
-    MatButtonModule,
-    MatButtonToggleModule,
     MatProgressSpinnerModule,
     MatSnackBarModule,
     MatIconModule,
-    MatListModule,
-    MatDividerModule,
-    MatChipsModule,
     MatTooltipModule,
-    MatInputModule,
-    MatFormFieldModule,
-    MatExpansionModule,
     MatSliderModule,
+    SegmentedComponent,
   ],
   templateUrl: './system.component.html',
 })
@@ -77,6 +62,13 @@ export class SystemComponent implements OnInit {
 
   readonly quickRowOptions = [8, 16, 32, 48, 64, 96, 128, 192, 256, 384, 512];
   readonly signOptions = ['1', 'X', '2'];
+  readonly gameOptions = GAME_OPTIONS;
+
+  /** Visar listan där man låser egna tecken. */
+  showSignPicker = false;
+
+  /** Kupongrader som är utfällda. */
+  expanded = new Set<number>();
 
   ngOnInit(): void {
     this.loadDraw();
@@ -108,6 +100,20 @@ export class SystemComponent implements OnInit {
 
   get costSek(): number {
     return this.suggestion?.costSek ?? 0;
+  }
+
+  get rowPrice(): number {
+    return this.currentDraw?.rowPrice || 1;
+  }
+
+  clearOverrides(): void {
+    this.overrides = new Map();
+  }
+
+  toggleExpanded(eventNumber: number): void {
+    const next = new Set(this.expanded);
+    if (!next.delete(eventNumber)) next.add(eventNumber);
+    this.expanded = next;
   }
 
   get riskLabel(): string {
@@ -165,6 +171,7 @@ export class SystemComponent implements OnInit {
     this.analyses = [];
     this.overrides = new Map();
     this.currentDraw = null;
+    this.expanded = new Set();
     this.saved = false;
     this.systemName = '';
     this.loadDraw();
@@ -193,6 +200,7 @@ export class SystemComponent implements OnInit {
     this.loading = true;
     this.suggestion = null;
     this.analyses = [];
+    this.expanded = new Set();
     this.saved = false;
     this.systemName = '';
 
@@ -256,10 +264,6 @@ export class SystemComponent implements OnInit {
     return c === 'high' ? 'Hög' : c === 'medium' ? 'Medel' : 'Låg';
   }
 
-  confidenceClass(c: string): string {
-    return c === 'high' ? 'conf-high' : c === 'medium' ? 'conf-medium' : 'conf-low';
-  }
-
   formatProb(val: number): string {
     return (val * 100).toFixed(0) + '%';
   }
@@ -288,9 +292,15 @@ export class SystemComponent implements OnInit {
   }
 
   valueClass(value: number): string {
-    if (value >= 1.1) return 'value-positive';
-    if (value <= 0.9) return 'value-negative';
-    return 'value-neutral';
+    if (value >= 1.1) return 'pos';
+    if (value <= 0.9) return 'neg';
+    return '';
+  }
+
+  ratioTone(value: number): string {
+    if (value >= 1.2) return 'pos';
+    if (value <= 0.8) return 'neg';
+    return 'neu';
   }
 
   /** Små sannolikheter som "1 på 2 300", större som procent. */

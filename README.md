@@ -32,7 +32,33 @@ Från en terminal (PowerShell eller Git Bash):
 
 Vill du kunna skriva `poolspel` var som helst i Git Bash, lägg till en funktion i `~/.bashrc`
 som anropar `powershell.exe -NoProfile -ExecutionPolicy Bypass -File <sökväg>\start.ps1`
-(med `-Stop` eller `-NoBrowser` vid behov).
+(med `-Stop`, `-NoBrowser` eller `-Lan` vid behov).
+
+### På mobilen
+
+Datorn kör appen och mobilen visar den – ingen hosting behövs.
+
+1. `./start.cmd -Lan` startar frontend så att den nås från andra enheter och skriver ut adressen,
+   t.ex. `http://192.168.0.10:4200`. Backend och databas ligger kvar bara på datorn.
+2. Första gången: `./start.cmd -Firewall` skapar en brandväggsregel för port 4200 på **privata**
+   nätverk (Windows frågar om administratörsbehörighet). Är hemnätverket markerat som *Offentligt*
+   i Windows behöver det ändras till *Privat* under Inställningar → Nätverk och internet.
+3. Öppna adressen i Safari på mobilen och välj **Dela → Lägg till på hemskärmen** så öppnas den som en app.
+
+Datorn får vara låst men inte i viloläge.
+
+### Som app, även hemifrån (Tailscale)
+
+`./start.cmd -App` (eller `poolspel app` i Git Bash) bygger produktionsversionen, låter backend
+servera allt på port 5000 och delar den med HTTPS i ditt [Tailscale](https://tailscale.com/)-nätverk
+via `tailscale serve`. Adressen skrivs ut, t.ex. `https://<datornamn>.<tailnet>.ts.net`.
+
+- Installera Tailscale på datorn och mobilen och logga in med samma konto. Första gången
+  ber Tailscale dig slå på Serve/HTTPS via en länk.
+- Öppna adressen i Safari → **Dela → Lägg till på hemskärmen**. Med HTTPS fungerar service workern,
+  så appen startar direkt; odds och analyser hämtas alltid färskt.
+- Bara enheter i ditt eget tailnet når adressen – inga portar öppnas mot internet.
+- Stäng av delningen med `tailscale serve --https=443 off`.
 
 ### Förutsättningar
 

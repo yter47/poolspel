@@ -1,39 +1,28 @@
 import { Component, OnInit, inject } from '@angular/core';
-import { CommonModule, CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
-import { MatCardModule } from '@angular/material/card';
-import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatIconModule } from '@angular/material/icon';
-import { MatChipsModule } from '@angular/material/chips';
-import { MatExpansionModule } from '@angular/material/expansion';
-import { MatDividerModule } from '@angular/material/divider';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { SavedSystemService } from '../../core/services/saved-system.service';
 import { OutcomeService } from '../../core/services/outcome.service';
 import { SystemOverview, OverviewResponse, RowResult, AccuracyStats, SourceScore } from '../../core/models/saved-system.model';
 import { Outcome } from '../../core/models/outcome.model';
 import { GameType } from '../../core/models/draw.model';
+import { GAME_OPTIONS, SegmentOption, SegmentedComponent } from '../../shared/segmented.component';
 
 @Component({
   selector: 'app-mina-system',
   standalone: true,
   imports: [
-    CommonModule,
     DatePipe,
     CurrencyPipe,
     DecimalPipe,
-    MatCardModule,
-    MatButtonModule,
-    MatButtonToggleModule,
     MatProgressSpinnerModule,
     MatSnackBarModule,
     MatIconModule,
-    MatChipsModule,
-    MatExpansionModule,
-    MatDividerModule,
     MatTooltipModule,
+    SegmentedComponent,
   ],
   templateUrl: './mina-system.component.html',
 })
@@ -49,6 +38,11 @@ export class MinaSystemComponent implements OnInit {
   patchingSlot: { roundId: number; eventNumber: number } | null = null;
   outcomes: Record<number, Outcome> = {};
   selectedGame: GameType | 'all' = 'all';
+
+  readonly filterOptions: SegmentOption[] = [{ value: 'all', label: 'Alla' }, ...GAME_OPTIONS];
+
+  /** Utfällda system (id). */
+  expanded = new Set<number>();
 
   private static readonly SOURCE_LABELS: Record<string, string> = {
     final: 'Bedömning (slutlig)',
@@ -174,6 +168,12 @@ export class MinaSystemComponent implements OnInit {
         this.snackBar.open(msg, 'Stäng', { duration: 6000, panelClass: ['snack-error'] });
       }
     });
+  }
+
+  toggleExpanded(id: number): void {
+    const next = new Set(this.expanded);
+    if (!next.delete(id)) next.add(id);
+    this.expanded = next;
   }
 
   isPatchingSlot(roundId: number, eventNumber: number): boolean {

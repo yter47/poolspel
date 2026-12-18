@@ -1,19 +1,15 @@
 import { Component, inject } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
-import { MatCardModule } from '@angular/material/card';
-import { MatTableModule } from '@angular/material/table';
-import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { DecimalPipe } from '@angular/common';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { MatChipsModule } from '@angular/material/chips';
 import { MatSliderModule } from '@angular/material/slider';
 import { FormsModule } from '@angular/forms';
 import { AnalysisService } from '../../core/services/analysis.service';
-import { MatchAnalysis, Probability } from '../../core/models/analysis.model';
+import { MatchAnalysis, Probability, Sign, pick } from '../../core/models/analysis.model';
 import { GameType } from '../../core/models/draw.model';
+import { GAME_OPTIONS, SegmentedComponent } from '../../shared/segmented.component';
 
 type SortColumn = 'edge' | 'value' | 'confidence' | null;
 type SortDir = 'asc' | 'desc';
@@ -25,19 +21,14 @@ const CONFIDENCE_ORDER: Record<string, number> = { high: 3, medium: 2, low: 1 };
   selector: 'app-analysis',
   standalone: true,
   imports: [
-    CommonModule,
-    DatePipe,
+    DecimalPipe,
     FormsModule,
-    MatCardModule,
-    MatTableModule,
-    MatButtonModule,
-    MatButtonToggleModule,
     MatProgressSpinnerModule,
     MatSnackBarModule,
     MatIconModule,
     MatTooltipModule,
-    MatChipsModule,
     MatSliderModule,
+    SegmentedComponent,
   ],
   templateUrl: './analysis.component.html',
 })
@@ -57,10 +48,26 @@ export class AnalysisComponent {
   minEdge = 0;
   confidenceFilter: ConfidenceFilter = 'all';
 
-  readonly displayedColumns = [
-    'event', 'match', 'public', 'market', 'poisson', 'statistical', 'valueRatio', 'valueEdge',
-    'recommendation', 'confidence', 'reasoning'
+  readonly gameOptions = GAME_OPTIONS;
+  readonly signs: Sign[] = ['1', 'X', '2'];
+  readonly pick = pick;
+
+  readonly sortOptions: { key: SortColumn; label: string }[] = [
+    { key: null, label: 'Matchnr' },
+    { key: 'value', label: 'Värde' },
+    { key: 'edge', label: 'Edge' },
+    { key: 'confidence', label: 'Säkerhet' },
   ];
+
+  readonly confidenceOptions: { value: ConfidenceFilter; label: string }[] = [
+    { value: 'all', label: 'Alla' },
+    { value: 'high', label: 'Hög' },
+    { value: 'medium', label: 'Medel' },
+    { value: 'low', label: 'Låg' },
+  ];
+
+  /** Matcher vars motivering är utfälld. */
+  expanded = new Set<number>();
 
   get gameLabel(): string {
     return this.selectedGame === 'stryktipset' ? 'Stryktipset' : 'Europatipset';
@@ -103,18 +110,20 @@ export class AnalysisComponent {
     return count;
   }
 
-  toggleSort(col: SortColumn): void {
+  /** Klick på aktiv sortering vänder riktningen, annars byts kolumn. */
+  setSort(col: SortColumn): void {
     if (this.sortColumn === col) {
-      this.sortDir = this.sortDir === 'desc' ? 'asc' : 'desc';
+      if (col !== null) this.sortDir = this.sortDir === 'desc' ? 'asc' : 'desc';
     } else {
       this.sortColumn = col;
       this.sortDir = 'desc';
     }
   }
 
-  sortIcon(col: SortColumn): string {
-    if (this.sortColumn !== col) return 'unfold_more';
-    return this.sortDir === 'desc' ? 'arrow_downward' : 'arrow_upward';
+  toggleExpanded(eventNumber: number): void {
+    const next = new Set(this.expanded);
+    if (!next.delete(eventNumber)) next.add(eventNumber);
+    this.expanded = next;
   }
 
   resetFilters(): void {
@@ -126,6 +135,7 @@ export class AnalysisComponent {
   onGameChange(game: GameType): void {
     this.selectedGame = game;
     this.analyses = [];
+    this.expanded = new Set();
     this.resetFilters();
   }
 
@@ -211,13 +221,13 @@ export class AnalysisComponent {
   }
 
   ratioClass(value: number): string {
-    if (value >= 1.2) return 'value-positive';
-    if (value <= 0.8) return 'value-negative';
-    return 'value-neutral';
+    if (value >= 1.2) return 'pill ratio pos';
+    if (value <= 0.8) return 'pill ratio neg';
+    return 'pill ratio neu';
   }
 
   formatRatio(value: number): string {
-    return value.toFixed(2);
+    return value.toFixed(2) + '×';
   }
 
   private maxRatio(a: MatchAnalysis): number {
@@ -237,7 +247,7 @@ export class AnalysisComponent {
   }
 
   formatProb(value: number): string {
-    return (value * 100).toFixed(1) + '%';
+    return (value * 100).toFixed(0) + '%';
   }
 
   formatEdge(value: number): string {
@@ -246,16 +256,12 @@ export class AnalysisComponent {
   }
 
   edgeClass(value: number): string {
-    if (value > 5) return 'edge-positive';
-    if (value < -5) return 'edge-negative';
-    return 'edge-neutral';
+    if (value > 5) return 'pos';
+    if (value < -5) return 'neg';
+    return '';
   }
 
   confidenceLabel(c: string): string {
     return c === 'high' ? 'Hög' : c === 'medium' ? 'Medel' : 'Låg';
-  }
-
-  confidenceColor(c: string): 'primary' | 'accent' | 'warn' {
-    return c === 'high' ? 'primary' : c === 'medium' ? 'accent' : 'warn';
   }
 }

@@ -1,4 +1,8 @@
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using PoolSpel.Api.Data;
 using PoolSpel.Api.HttpClients;
 using PoolSpel.Api.Services;
@@ -54,6 +58,13 @@ builder.Services.AddScoped<IRoundService, RoundService>();
 builder.Services.AddScoped<ISavedSystemService, SavedSystemService>();
 builder.Services.AddScoped<IOutcomeService, OutcomeService>();
 
+// Komprimera API-svar och den byggda frontenden (viktigt på mobilnät)
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(["application/manifest+json"]);
+});
+
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -79,8 +90,45 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+// ---------------------------------------------------------------------------
+// Färdigbyggd frontend (ng build) – en process för allt, och service workern fungerar.
+// Saknas bygget svarar bara API:t; kör "ng build" (eller start.ps1 -App) först.
+// ---------------------------------------------------------------------------
+var frontendDist = Path.GetFullPath(Path.Combine(
+    app.Environment.ContentRootPath,
+    builder.Configuration["Frontend:DistPath"] ?? "../../frontend/dist/frontend/browser"));
+Directory.CreateDirectory(frontendDist);
+var frontendFiles = new PhysicalFileProvider(frontendDist);
+
+var contentTypes = new FileExtensionContentTypeProvider();
+contentTypes.Mappings[".webmanifest"] = "application/manifest+json";
+
+// Filer med hash i namnet ändras aldrig och kan cachas länge; allt annat (index.html,
+// ngsw-worker.js, ngsw.json, manifest, ikoner) måste kontrolleras varje gång.
+var hashedFile = new Regex(@"-[A-Z0-9]{8}\.(js|css)$", RegexOptions.Compiled);
+void SetCacheHeaders(StaticFileResponseContext ctx) =>
+    ctx.Context.Response.Headers.CacheControl = hashedFile.IsMatch(ctx.File.Name)
+        ? "public, max-age=31536000, immutable"
+        : "no-cache";
+
+app.UseResponseCompression();
+app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = frontendFiles });
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = frontendFiles,
+    ContentTypeProvider = contentTypes,
+    OnPrepareResponse = SetCacheHeaders,
+});
+
 app.UseCors();
 app.UseAuthorization();
 app.MapControllers();
+
+// Angular-routes (/analysis, /system …) laddar index.html
+app.MapFallbackToFile("index.html", new StaticFileOptions
+{
+    FileProvider = frontendFiles,
+    OnPrepareResponse = SetCacheHeaders,
+});
 
 app.Run();

@@ -8,6 +8,11 @@ export interface Draw {
   game: string;
   closeTime: string; // ISO 8601
   jackpot: number;
+  /** Aktuell omsättning i kronor. */
+  turnover?: number;
+  /** Utlovad jackpot (0 om ingen). */
+  jackpotAmount?: number;
+  rowPrice?: number;
   matches: Match[];
 }
 

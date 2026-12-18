@@ -1,327 +1,280 @@
-<div class="system-container">
+<div class="stack">
 
-  <!-- Header-kort med kontroller -->
-  <mat-card class="header-card">
-    <mat-card-header>
-      <mat-card-title>Systemoptimering</mat-card-title>
-      <mat-card-subtitle>Exakt optimering av garderingar – chans till 13 rätt vägd mot värde i folkets fördelning</mat-card-subtitle>
-    </mat-card-header>
-    <mat-card-content>
-      <div class="controls-bar">
-        <mat-button-toggle-group
-          [value]="selectedGame"
-          (change)="onGameChange($event.value)"
-          aria-label="Välj spel">
-          <mat-button-toggle value="stryktipset">Stryktipset</mat-button-toggle>
-          <mat-button-toggle value="europatipset">Europatipset</mat-button-toggle>
-        </mat-button-toggle-group>
+  <section class="page-head">
+    <div>
+      <p class="eyebrow">Systemoptimering</p>
+      <h1>Bygg ditt system</h1>
+      <p class="lead">Exakt optimering av garderingar – chansen till 13 rätt vägs mot värdet i folkets fördelning.</p>
+    </div>
+    <app-segmented [options]="gameOptions" [value]="selectedGame"
+                   (valueChange)="onGameChange($any($event))" ariaLabel="Välj spel" />
+  </section>
 
-        <!-- Radväljare: snabbval + fritextinput -->
-        <div class="rows-control">
-          <label class="rows-label">Max rader: <strong>{{ maxRows }}</strong></label>
-          <div class="rows-quick">
-            @for (opt of quickRowOptions; track opt) {
-              <button mat-stroked-button
-                      [class.active-rows]="maxRows === opt"
-                      (click)="setQuickRows(opt)">
-                {{ opt }}
-              </button>
-            }
-          </div>
-          <mat-form-field appearance="outline" class="rows-input">
-            <mat-label>Eget antal</mat-label>
-            <input matInput type="number" min="1"
-                   [(ngModel)]="maxRowsInput"
-                   (change)="onMaxRowsInput()"
-                   placeholder="t.ex. 1024" />
-          </mat-form-field>
-        </div>
+  <!-- Inställningar -->
+  <section class="panel">
+    <div class="control-block">
+      <div class="control-head">
+        <span class="toolbar-label">Antal rader</span>
+        <span class="control-value">{{ maxRows | number:'1.0-0':'sv' }} rader · {{ maxRows * rowPrice | number:'1.0-0':'sv' }} kr</span>
+      </div>
+      <div class="chips scroll-x">
+        @for (opt of quickRowOptions; track opt) {
+          <button class="chip-btn" [class.active]="maxRows === opt" (click)="setQuickRows(opt)">{{ opt }}</button>
+        }
+      </div>
+      <div class="rows-custom">
+        <input class="field" type="number" min="1" max="20000" inputmode="numeric"
+               [(ngModel)]="maxRowsInput" (change)="onMaxRowsInput()"
+               placeholder="Eget antal" aria-label="Eget antal rader" />
+        <span class="control-note">Upp till 20 000 rader</span>
+      </div>
+    </div>
 
-        <!-- Riskprofil -->
-        <div class="risk-control">
-          <label class="rows-label">
-            Riskprofil:
-            <strong>{{ riskMode === 'auto' ? 'Auto (högst förväntad återbetalning)' : riskLabel }}</strong>
-          </label>
-          <div class="rows-quick">
-            <button mat-stroked-button
-                    [class.active-rows]="riskMode === 'auto'"
-                    matTooltip="Provar flera risknivåer och väljer den med högst simulerad förväntad återbetalning"
-                    (click)="riskMode = 'auto'">
-              Auto
-            </button>
-            @for (preset of riskPresets; track preset.value) {
-              <button mat-stroked-button
-                      [class.active-rows]="riskMode === 'manual' && risk === preset.value"
-                      [matTooltip]="describeRisk(preset.value)"
-                      (click)="setRisk(preset.value)">
-                {{ preset.label }}
-              </button>
-            }
-          </div>
-          @if (riskMode === 'manual') {
-            <mat-slider min="0" max="1" step="0.05" class="risk-slider" discrete>
-              <input matSliderThumb [(ngModel)]="risk" />
-            </mat-slider>
-          }
-        </div>
+    <div class="control-block">
+      <div class="control-head">
+        <span class="toolbar-label">Riskprofil</span>
+        <span class="control-note">{{ riskMode === 'auto' ? 'Högst förväntad återbetalning' : riskLabel }}</span>
+      </div>
+      <div class="chips scroll-x">
+        <button class="chip-btn" [class.active]="riskMode === 'auto'" (click)="riskMode = 'auto'"
+                matTooltip="Provar flera risknivåer och väljer den med högst simulerad förväntad återbetalning">
+          <mat-icon>auto_awesome</mat-icon>Auto
+        </button>
+        @for (preset of riskPresets; track preset.value) {
+          <button class="chip-btn" [class.active]="riskMode === 'manual' && risk === preset.value"
+                  [matTooltip]="describeRisk(preset.value)" (click)="setRisk(preset.value)">
+            {{ preset.label }}
+          </button>
+        }
+      </div>
+      @if (riskMode === 'manual') {
+        <mat-slider min="0" max="1" step="0.05" class="risk-slider" discrete>
+          <input matSliderThumb [(ngModel)]="risk" aria-label="Risknivå" />
+        </mat-slider>
+      }
+    </div>
 
-        <div class="action-buttons">
+    <div class="control-block">
+      <div class="control-head">
+        <span class="toolbar-label">Egna tecken <span class="faint">(valfritt)</span></span>
+        <div class="chips">
           @if (overrideCount > 0) {
-            <span class="override-badge" matTooltip="Manuellt satta tecken">
-              <mat-icon>edit</mat-icon> {{ overrideCount }}
-            </span>
+            <button class="chip-btn" (click)="clearOverrides()"><mat-icon>close</mat-icon>Rensa {{ overrideCount }}</button>
           }
-          <button mat-raised-button color="primary" (click)="optimize()" [disabled]="loading">
-            <mat-icon>auto_fix_high</mat-icon>
-            Optimera system
+          <button class="chip-btn" [class.active]="showSignPicker" (click)="showSignPicker = !showSignPicker"
+                  [disabled]="!currentDraw">
+            <mat-icon>{{ showSignPicker ? 'expand_less' : 'expand_more' }}</mat-icon>
+            {{ showSignPicker ? 'Dölj' : 'Visa matcher' }}
           </button>
         </div>
       </div>
-    </mat-card-content>
-  </mat-card>
+      <p class="control-note" style="margin:0">Lås tecken på matcher du vill bestämma själv – optimeraren väljer resten.</p>
 
-  <!-- Laddningsindikator -->
+      @if (showSignPicker && currentDraw) {
+        <div class="coupon">
+          @for (match of currentDraw.matches; track match.eventNumber) {
+            <div class="coupon-row no-chev">
+              <span class="match-num">{{ match.eventNumber }}</span>
+              <div class="teams">
+                <span class="team">{{ match.homeTeam }}</span>
+                <span class="team away">{{ match.awayTeam }}</span>
+              </div>
+              <div class="coupon-signs">
+                @for (sign of signOptions; track sign) {
+                  <button type="button" class="cs"
+                          [class.on]="isOutcomeSelected(match.eventNumber, sign)"
+                          [class.half]="getOverrideOutcomes(match.eventNumber).length === 2"
+                          [class.full]="getOverrideOutcomes(match.eventNumber).length === 3"
+                          [attr.aria-pressed]="isOutcomeSelected(match.eventNumber, sign)"
+                          [attr.aria-label]="'Match ' + match.eventNumber + ' tecken ' + sign"
+                          (click)="toggleOutcome(match.eventNumber, sign)">{{ sign }}</button>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <div class="cta-row">
+      @if (overrideCount > 0) {
+        <span class="tag ai"><mat-icon>lock</mat-icon>{{ overrideCount }} låsta matcher</span>
+      }
+      <button class="btn btn-primary btn-cta" (click)="optimize()" [disabled]="loading">
+        <mat-icon>{{ loading ? 'hourglass_top' : 'auto_awesome' }}</mat-icon>
+        {{ loading ? 'Optimerar…' : 'Optimera system' }}
+      </button>
+    </div>
+  </section>
+
   @if (loading) {
-    <div class="spinner-wrapper">
-      <mat-spinner diameter="48" />
-      <p class="loading-text">Analyserar och optimerar system… (kan ta 10–30 sekunder)</p>
+    <div class="loading">
+      <mat-spinner diameter="40" />
+      <span>Analyserar och optimerar systemet…<br><span class="faint">Det kan ta 10–30 sekunder.</span></span>
     </div>
   }
 
-  <!-- Systemresultat -->
   @if (!loading && suggestion) {
+    <!-- Nyckeltal -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">Resultat</h2>
+          <p class="panel-sub">
+            {{ suggestion.totalRows | number:'1.0-0':'sv' }} rader · {{ costSek | number:'1.0-0':'sv' }} kr ·
+            risk {{ suggestion.riskUsed | number:'1.1-2':'sv' }}{{ suggestion.riskAuto ? ' (auto)' : '' }}
+          </p>
+        </div>
+      </div>
 
-    <!-- Sammanfattning -->
-    <mat-card class="summary-card">
-      <mat-card-content>
-        <div class="summary-stats">
-          <div class="stat-box">
-            <span class="stat-value">{{ suggestion.totalRows }}</span>
-            <span class="stat-label">Rader</span>
-          </div>
-          <div class="stat-box">
-            <span class="stat-value">{{ suggestion.selections.length }}</span>
-            <span class="stat-label">Matcher</span>
-          </div>
-          <div class="stat-box">
-            <span class="stat-value">{{ helGarderedCount }}</span>
-            <span class="stat-label">Helgarderingar</span>
-          </div>
-          <div class="stat-box">
-            <span class="stat-value">{{ doubleGarderedCount }}</span>
-            <span class="stat-label">Halvgarderingar</span>
-          </div>
-          <div class="stat-box" matTooltip="Sannolikheten att systemets bästa rad har 13 rätt">
-            <span class="stat-value">{{ formatChance(suggestion.metrics.p13) }}</span>
-            <span class="stat-label">Chans 13 rätt</span>
-          </div>
-          <div class="stat-box" matTooltip="Sannolikheten för minst 12 / 11 / 10 rätt på bästa raden">
-            <span class="stat-value">
-              {{ formatPercent(suggestion.metrics.p12Plus) }} / {{ formatPercent(suggestion.metrics.p11Plus) }} / {{ formatPercent(suggestion.metrics.p10Plus) }}
+      <div class="kpis">
+        <div class="kpi hl" matTooltip="Sannolikheten att systemets bästa rad har 13 rätt">
+          <span class="kpi-label">Chans 13 rätt</span>
+          <span class="kpi-value lg grad">{{ formatChance(suggestion.metrics.p13) }}</span>
+          <span class="kpi-sub">för bästa raden</span>
+        </div>
+        @if (suggestion.metrics.expectedReturnSek !== null) {
+          <div class="kpi hl"
+               [matTooltip]="'Simulerad över ' + suggestion.metrics.simulations + ' omgångar mot omsättningen ' + (suggestion.metrics.turnoverSek | number:'1.0-0':'sv') + ' kr'">
+            <span class="kpi-label">Förväntad ROI</span>
+            <span class="kpi-value lg" [class.pos]="(suggestion.metrics.expectedRoi ?? 0) > 0"
+                  [class.neg]="(suggestion.metrics.expectedRoi ?? 0) < 0">
+              {{ formatRoi(suggestion.metrics.expectedRoi) }}
             </span>
-            <span class="stat-label">≥12 / ≥11 / ≥10 rätt</span>
+            <span class="kpi-sub">≈ {{ suggestion.metrics.expectedReturnSek | number:'1.0-0':'sv' }} kr tillbaka</span>
           </div>
-          @if (suggestion.metrics.expectedReturnSek !== null) {
-            <div class="stat-box"
-                 [matTooltip]="'Simulerad förväntad utdelning (' + suggestion.metrics.simulations + ' omgångar) mot nuvarande omsättning ' + (suggestion.metrics.turnoverSek | number:'1.0-0':'sv') + ' kr'">
-              <span class="stat-value" [class.value-positive]="(suggestion.metrics.expectedRoi ?? 0) > 0"
-                    [class.value-negative]="(suggestion.metrics.expectedRoi ?? 0) < 0">
-                {{ formatRoi(suggestion.metrics.expectedRoi) }}
+        }
+        <div class="kpi">
+          <span class="kpi-label">≥12 · ≥11 · ≥10 rätt</span>
+          <span class="kpi-value sm">
+            {{ formatPercent(suggestion.metrics.p12Plus) }} · {{ formatPercent(suggestion.metrics.p11Plus) }} · {{ formatPercent(suggestion.metrics.p10Plus) }}
+          </span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">Garderingar</span>
+          <span class="kpi-value sm">{{ helGarderedCount }} hel · {{ doubleGarderedCount }} halv</span>
+          <span class="kpi-sub">{{ suggestion.selections.length - garderedCount }} spikar</span>
+        </div>
+      </div>
+
+      <p class="summary-text">{{ suggestion.summary }}</p>
+    </section>
+
+    <!-- Kupongen -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">Kupongen</h2>
+          <div class="legend" style="margin-top:8px">
+            <span><i class="l-single"></i>Spik</span>
+            <span><i class="l-half"></i>Halvgardering</span>
+            <span><i class="l-full"></i>Helgardering</span>
+          </div>
+        </div>
+        <button class="btn btn-ghost btn-sm" (click)="copySystem()"><mat-icon>content_copy</mat-icon>Kopiera</button>
+      </div>
+
+      <div class="coupon">
+        @for (sel of suggestion.selections; track sel.eventNumber) {
+          <div class="coupon-row clickable" [class.open]="expanded.has(sel.eventNumber)"
+               (click)="toggleExpanded(sel.eventNumber)">
+            <span class="match-num">{{ sel.eventNumber }}</span>
+            <div class="teams">
+              <span class="team">
+                {{ sel.homeTeam }}
+                @if (sel.isLocked) { <mat-icon class="lock-flag" aria-label="Låst">lock</mat-icon> }
               </span>
-              <span class="stat-label">Förväntad ROI ({{ suggestion.metrics.expectedReturnSek | number:'1.0-0':'sv' }} kr)</span>
+              <span class="team away">{{ sel.awayTeam }}</span>
             </div>
-          }
-          <div class="stat-box" matTooltip="0 = mest värde, 1 = säkrast">
-            <span class="stat-value">{{ suggestion.riskUsed | number:'1.1-2' }}</span>
-            <span class="stat-label">Risk {{ suggestion.riskAuto ? '(auto)' : '' }}</span>
-          </div>
-        </div>
-        <p class="summary-text">{{ suggestion.summary }}</p>
-      </mat-card-content>
-    </mat-card>
+            <div class="coupon-signs">
+              @for (s of signOptions; track s) {
+                <span class="cs" [class.on]="sel.selectedOutcomes.includes(s)"
+                      [class.half]="sel.selectedOutcomes.length === 2"
+                      [class.full]="sel.selectedOutcomes.length === 3">{{ s }}</span>
+              }
+            </div>
+            <div class="coupon-meta">
+              <b>{{ formatPercent(sel.coverageProbability) }}</b>
+              <span [class]="valueClass(sel.valueIndex)">värde {{ formatValue(sel.valueIndex) }}</span>
+            </div>
+            <mat-icon class="chev">expand_more</mat-icon>
 
-    <!-- Spara system -->
-    <mat-card class="save-card">
-      <mat-card-content>
-        <div class="save-system-row">
-          <mat-form-field appearance="outline" class="name-field">
-            <mat-label>Namnge systemet</mat-label>
-            <input matInput [(ngModel)]="systemName" placeholder="t.ex. Stryk v14 helgardering" maxlength="80" />
-          </mat-form-field>
-          @if (saved) {
-            <span class="saved-badge">
-              <mat-icon color="accent">check_circle</mat-icon> Sparat
-            </span>
-          } @else {
-            <button mat-raised-button color="accent"
-                    [disabled]="!systemName.trim() || saving || !currentRoundId"
-                    (click)="saveSystem()">
-              <mat-icon>save</mat-icon>
-              {{ saving ? 'Sparar…' : 'Spara system' }}
-            </button>
-          }
-        </div>
-        <p class="save-hint">
-          Kostnad: <strong>{{ costSek | currency:'SEK':'symbol':'1.0-0':'sv' }}</strong> –
-          sparas kopplat till omgång {{ currentDraw?.drawNumber }}
-        </p>
-      </mat-card-content>
-    </mat-card>
-
-    <!-- Matchlista med per-match analys -->
-    <mat-card class="selections-card">
-      <mat-card-header>
-        <mat-card-title>Valda utfall</mat-card-title>
-        <div class="card-header-actions">
-          <button mat-stroked-button (click)="copySystem()" matTooltip="Kopiera system till urklipp">
-            <mat-icon>content_copy</mat-icon>
-            Kopiera
-          </button>
-        </div>
-      </mat-card-header>
-      <mat-card-content>
-        <mat-accordion>
-          @for (sel of suggestion.selections; track sel.eventNumber) {
-            <mat-expansion-panel class="match-panel"
-                                 [class.gardered]="sel.isGardered"
-                                 [class.locked]="sel.isLocked">
-              <mat-expansion-panel-header>
-                <mat-panel-title class="match-panel-title">
-                  <span class="event-num">{{ sel.eventNumber }}</span>
-                  <span class="match-name">{{ sel.homeTeam }} – {{ sel.awayTeam }}</span>
-                </mat-panel-title>
-                <mat-panel-description class="match-panel-desc">
-                  <div class="outcome-badges">
-                    @for (outcome of sel.selectedOutcomes; track outcome) {
-                      <span class="outcome-badge"
-                            [class.single]="!sel.isGardered"
-                            [class.hel]="sel.selectedOutcomes.length === 3">
-                        {{ outcome }}
-                      </span>
-                    }
+            @if (expanded.has(sel.eventNumber)) {
+              <div class="coupon-detail" (click)="$event.stopPropagation()">
+                @if (getAnalysis(sel.eventNumber); as a) {
+                  <div class="tags">
+                    <span class="tag">Troligast {{ a.recommendation }}</span>
+                    <span class="tag good">Bäst värde {{ a.valuePick }}</span>
+                    <span class="tag" [class.good]="a.confidence === 'high'" [class.warn]="a.confidence === 'medium'"
+                          [class.bad]="a.confidence === 'low'">{{ confidenceLabel(a.confidence) }} säkerhet</span>
                   </div>
-                  @if (sel.isLocked) {
-                    <mat-icon color="warn" matTooltip="Manuellt vald spik">lock</mat-icon>
-                  } @else if (sel.isGardered) {
-                    <mat-icon color="accent" matTooltip="Garderad">shield</mat-icon>
-                  } @else {
-                    <mat-icon color="primary" matTooltip="Enkelt val">check_circle</mat-icon>
-                  }
-                  <span class="kelly-value" [class]="valueClass(sel.valueIndex)"
-                        [matTooltip]="'Rätt tecken med: ' + formatPercent(sel.coverageProbability) + ' · värdekvot p/folket ' + formatValue(sel.valueIndex)">
-                    {{ formatPercent(sel.coverageProbability) }} · {{ formatValue(sel.valueIndex) }}
-                  </span>
-                </mat-panel-description>
-              </mat-expansion-panel-header>
-
-              <!-- Analys-detaljer per match -->
-              @if (getAnalysis(sel.eventNumber); as a) {
-                <div class="match-analysis">
-                  <div class="analysis-top">
-                    <span class="rec-label">
-                      Troligast: <strong>{{ a.recommendation }}</strong> · Bäst värde: <strong>{{ a.valuePick }}</strong>
-                    </span>
-                    <span class="confidence-badge" [class]="confidenceClass(a.confidence)">
-                      {{ confidenceLabel(a.confidence) }} konfidens
-                    </span>
-                  </div>
-
-                  <div class="prob-table">
-                    @for (sign of ['1','X','2']; track sign) {
-                      <div class="prob-row">
-                        <span class="prob-sign">{{ sign }}</span>
-                        <div class="prob-bars">
-                          <div class="prob-bar-wrap" matTooltip="Vår bedömning: odds + modell + ev. Claude-justering">
-                            <span class="prob-bar-label">Bedömning</span>
-                            <div class="prob-bar">
-                              <div class="prob-fill stat-fill"
-                                   [style.width.%]="(sign === '1' ? a.statisticalProbability.home : sign === 'X' ? a.statisticalProbability.draw : a.statisticalProbability.away) * 100">
-                              </div>
-                            </div>
-                            <span class="prob-pct">{{ formatProb(sign === '1' ? a.statisticalProbability.home : sign === 'X' ? a.statisticalProbability.draw : a.statisticalProbability.away) }}</span>
+                  <div class="bars">
+                    @for (s of signOptions; track s) {
+                      <div class="bar-row">
+                        <b>{{ s }}</b>
+                        <div class="bar-stack">
+                          <div class="bar-line">
+                            <span>Bedömning</span>
+                            <div class="meter"><i class="c-ours" [style.width.%]="pct(a.statisticalProbability, s) * 100"></i></div>
+                            <span>{{ formatProb(pct(a.statisticalProbability, s)) }}</span>
                           </div>
-                          <div class="prob-bar-wrap" matTooltip="Spelarfördelning">
-                            <span class="prob-bar-label">Publik</span>
-                            <div class="prob-bar">
-                              <div class="prob-fill pub-fill"
-                                   [style.width.%]="(sign === '1' ? a.publicDistribution.home : sign === 'X' ? a.publicDistribution.draw : a.publicDistribution.away) * 100">
-                              </div>
-                            </div>
-                            <span class="prob-pct">{{ formatProb(sign === '1' ? a.publicDistribution.home : sign === 'X' ? a.publicDistribution.draw : a.publicDistribution.away) }}</span>
+                          <div class="bar-line">
+                            <span>Folket</span>
+                            <div class="meter"><i class="c-public" [style.width.%]="pct(a.publicDistribution, s) * 100"></i></div>
+                            <span>{{ formatProb(pct(a.publicDistribution, s)) }}</span>
                           </div>
                           @if (a.marketProbability) {
-                            <div class="prob-bar-wrap" matTooltip="Oddsen utan spelbolagets marginal">
-                              <span class="prob-bar-label">Odds</span>
-                              <div class="prob-bar">
-                                <div class="prob-fill stat-fill" [style.width.%]="pct(a.marketProbability, sign) * 100"></div>
-                              </div>
-                              <span class="prob-pct">{{ formatProb(pct(a.marketProbability, sign)) }}</span>
+                            <div class="bar-line">
+                              <span>Odds</span>
+                              <div class="meter"><i class="c-odds" [style.width.%]="pct(a.marketProbability, s) * 100"></i></div>
+                              <span>{{ formatProb(pct(a.marketProbability, s)) }}</span>
                             </div>
                           }
-                          <span class="prob-pct" [class]="valueClass(pct(a.valueRatio, sign))"
-                                matTooltip="Värdekvot: bedömning / folkets andel">
-                            {{ formatValue(pct(a.valueRatio, sign)) }}
-                          </span>
                         </div>
+                        <span [class]="'pill ratio ' + ratioTone(pct(a.valueRatio, s))">{{ formatValue(pct(a.valueRatio, s)) }}</span>
                       </div>
                     }
                   </div>
+                  @if (a.reasoning) {
+                    <p class="reasoning open">{{ a.reasoning }}</p>
+                  }
+                } @else {
+                  <p class="control-note" style="margin:0">Ingen analys tillgänglig för matchen.</p>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </section>
 
-                  <p class="reasoning-text">{{ a.reasoning }}</p>
-                </div>
-              }
-            </mat-expansion-panel>
-          }
-        </mat-accordion>
-      </mat-card-content>
-    </mat-card>
+    <!-- Spara -->
+    <section class="panel">
+      <h2 class="panel-title">Spara systemet</h2>
+      <p class="panel-sub">
+        Kopplas till omgång {{ currentDraw?.drawNumber }} · kostnad {{ costSek | currency:'SEK':'symbol':'1.0-0':'sv' }}
+      </p>
+      <div class="save-row" style="margin-top:14px">
+        <input class="field" [(ngModel)]="systemName" placeholder="Namn, t.ex. Stryk v51 värde" maxlength="80"
+               aria-label="Systemets namn" [disabled]="saved" />
+        @if (saved) {
+          <span class="saved-ok"><mat-icon>check_circle</mat-icon>Sparat</span>
+        } @else {
+          <button class="btn btn-ghost" [disabled]="!systemName.trim() || saving || !currentRoundId" (click)="saveSystem()">
+            <mat-icon>bookmark_add</mat-icon>
+            {{ saving ? 'Sparar…' : 'Spara' }}
+          </button>
+        }
+      </div>
+    </section>
   }
 
-  <!-- Tomt tillstånd – visa teckensättning om draw är tillgängligt -->
   @if (!loading && !suggestion) {
-    @if (currentDraw) {
-      <mat-card class="locks-card">
-        <mat-card-header>
-          <mat-card-title>Sätt tecken <span class="optional-label">(valfritt)</span></mat-card-title>
-          <mat-card-subtitle>Välj specifika tecken per match. Inga val = algoritmen bestämmer helt fritt.</mat-card-subtitle>
-        </mat-card-header>
-        <mat-card-content>
-          <mat-list>
-            @for (match of currentDraw.matches; track match.eventNumber; let last = $last) {
-              <mat-list-item class="sign-item">
-                <div class="sign-item-content">
-                  <span class="event-num">{{ match.eventNumber }}</span>
-                  <span class="match-name">{{ match.homeTeam }} – {{ match.awayTeam }}</span>
-                  <div class="sign-selector">
-                    @for (sign of signOptions; track sign) {
-                      <button mat-stroked-button
-                              class="sign-btn"
-                              [class.sign-selected]="isOutcomeSelected(match.eventNumber, sign)"
-                              (click)="toggleOutcome(match.eventNumber, sign)">
-                        {{ sign }}
-                      </button>
-                    }
-                  </div>
-                  @if (getOverrideOutcomes(match.eventNumber).length > 0) {
-                    <span class="override-label">{{ overrideLabel(match.eventNumber) }}</span>
-                  }
-                </div>
-              </mat-list-item>
-              @if (!last) { <mat-divider /> }
-            }
-          </mat-list>
-        </mat-card-content>
-      </mat-card>
-    } @else {
-      <mat-card class="empty-card">
-        <mat-card-content>
-          <mat-icon>tune</mat-icon>
-          <p>Välj max antal rader och klicka på "Optimera system".</p>
-          <p class="hint">Du kan också sätta tecken på enskilda matcher innan du optimerar.</p>
-        </mat-card-content>
-      </mat-card>
-    }
+    <section class="panel empty">
+      <div class="empty-icon"><mat-icon>auto_awesome</mat-icon></div>
+      <h3>Inget system ännu</h3>
+      <p>Välj antal rader och riskprofil och tryck på <strong>Optimera system</strong>. Du kan låsa egna tecken innan.</p>
+    </section>
   }
 
 </div>

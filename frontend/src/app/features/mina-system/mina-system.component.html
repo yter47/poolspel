@@ -1,77 +1,81 @@
-<div class="mina-system-container">
+<div class="stack">
 
-  <!-- Header -->
-  <mat-card class="header-card">
-    <mat-card-header>
-      <mat-card-title>Mina system</mat-card-title>
-      <mat-card-subtitle>Sparade system och resultat</mat-card-subtitle>
-    </mat-card-header>
-    <mat-card-content>
-      <mat-button-toggle-group [value]="selectedGame" (change)="onGameFilter($event.value)" aria-label="Filtrera">
-        <mat-button-toggle value="all">Alla</mat-button-toggle>
-        <mat-button-toggle value="stryktipset">Stryktipset</mat-button-toggle>
-        <mat-button-toggle value="europatipset">Europatipset</mat-button-toggle>
-      </mat-button-toggle-group>
+  <section class="page-head">
+    <div>
+      <p class="eyebrow">Mina system</p>
+      <h1>Historik &amp; träffsäkerhet</h1>
+    </div>
+    <app-segmented [options]="filterOptions" [value]="selectedGame"
+                   (valueChange)="onGameFilter($any($event))" ariaLabel="Filtrera spel" />
+  </section>
 
-      @if (overview?.stats) {
-        <div class="stats-bar">
-          <div class="stat-box">
-            <span class="stat-value">{{ overview!.stats.bestCorrectCount }}</span>
-            <span class="stat-label">Bästa resultat</span>
-          </div>
-          <div class="stat-box">
-            <span class="stat-value">{{ overview!.stats.averageCorrectCount | number:'1.1-1' }}</span>
-            <span class="stat-label">Snitt rätt</span>
-          </div>
-          <div class="stat-box">
-            <span class="stat-value">{{ overview!.stats.totalSpentSek | currency:'SEK':'symbol':'1.0-0':'sv' }}</span>
-            <span class="stat-label">Totalt spenderat</span>
-          </div>
-          <div class="stat-box">
-            <span class="stat-value">{{ overview!.stats.totalSystems }}</span>
-            <span class="stat-label">System</span>
-          </div>
-        </div>
-      }
-    </mat-card-content>
-  </mat-card>
+  @if (overview?.stats; as stats) {
+    <div class="kpis">
+      <div class="kpi hl">
+        <span class="kpi-label">Bästa resultat</span>
+        <span class="kpi-value lg grad">{{ stats.bestCorrectCount }} rätt</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">Snitt rätt</span>
+        <span class="kpi-value lg">{{ stats.averageCorrectCount | number:'1.1-1':'sv' }}</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">Spenderat</span>
+        <span class="kpi-value">{{ stats.totalSpentSek | currency:'SEK':'symbol':'1.0-0':'sv' }}</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">System</span>
+        <span class="kpi-value">{{ stats.totalSystems }}</span>
+      </div>
+    </div>
+  }
 
-  <!-- AI-träffsäkerhet -->
+  <!-- Träffsäkerhet -->
   @if (accuracy && accuracy.totalMatchesAnalyzed > 0) {
-    <mat-card class="accuracy-card">
-      <mat-card-header>
-        <mat-card-title>AI-träffsäkerhet</mat-card-title>
-        <mat-card-subtitle>Baserat på {{ accuracy.totalRoundsWithResults }} omgångar, {{ accuracy.totalMatchesAnalyzed }} matcher</mat-card-subtitle>
-      </mat-card-header>
-      <mat-card-content>
-        <div class="accuracy-stats">
-          <div class="acc-stat">
-            <span class="acc-value">{{ (accuracy.overallAccuracy * 100) | number:'1.0-0' }}%</span>
-            <span class="acc-label">Totalt rätt</span>
-          </div>
-          <div class="acc-stat">
-            <span class="acc-value">{{ (accuracy.highConfidenceAccuracy * 100) | number:'1.0-0' }}%</span>
-            <span class="acc-label">Hög konfidens</span>
-          </div>
-          <div class="acc-stat">
-            <span class="acc-value">{{ (accuracy.positiveEdgeAccuracy * 100) | number:'1.0-0' }}%</span>
-            <span class="acc-label">Positiv edge</span>
-          </div>
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">Analysens träffsäkerhet</h2>
+          <p class="panel-sub">{{ accuracy.totalRoundsWithResults }} omgångar · {{ accuracy.totalMatchesAnalyzed }} matcher</p>
         </div>
-        <div class="by-outcome">
-          @for (entry of ['1','X','2']; track entry) {
-            @if (accuracy.byOutcome[entry]; as oc) {
-              <span class="outcome-acc">
-                <strong>{{ entry }}</strong>: {{ oc.correct }}/{{ oc.recommended }}
-                ({{ (oc.accuracy * 100) | number:'1.0-0' }}%)
-              </span>
-            }
-          }
-        </div>
+      </div>
 
-        <!-- Sannolikhetskvalitet per källa (lägre = bättre) -->
-        @if (scoreRows.length > 0) {
-          <table class="model-scores">
+      <div class="kpis">
+        <div class="kpi">
+          <span class="kpi-label">Rätt totalt</span>
+          <span class="kpi-value">{{ accuracy.overallAccuracy * 100 | number:'1.0-0' }} %</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">Hög säkerhet</span>
+          <span class="kpi-value">{{ accuracy.highConfidenceAccuracy * 100 | number:'1.0-0' }} %</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">Positiv edge</span>
+          <span class="kpi-value">{{ accuracy.positiveEdgeAccuracy * 100 | number:'1.0-0' }} %</span>
+        </div>
+        @if (accuracy.valueBacktest; as vb) {
+          <div class="kpi" matTooltip="Över 1 = värdetipsen betalade sig mot folkets fördelning">
+            <span class="kpi-label">Värdeindex</span>
+            <span class="kpi-value" [class.pos]="vb.avgPayoutIndex > 1" [class.neg]="vb.avgPayoutIndex < 1">
+              {{ vb.avgPayoutIndex | number:'1.2-2':'sv' }}
+            </span>
+            <span class="kpi-sub">{{ vb.hits }}/{{ vb.picks }} träffar (kvot ≥ 1,2)</span>
+          </div>
+        }
+      </div>
+
+      <div class="tags" style="margin-top:12px">
+        @for (entry of ['1','X','2']; track entry) {
+          @if (accuracy.byOutcome[entry]; as oc) {
+            <span class="tag">Tips {{ entry }}: {{ oc.correct }}/{{ oc.recommended }} ({{ oc.accuracy * 100 | number:'1.0-0' }} %)</span>
+          }
+        }
+      </div>
+
+      @if (scoreRows.length > 0) {
+        <p class="section-label">Sannolikhetskvalitet per källa</p>
+        <div class="table-scroll">
+          <table class="data-table">
             <thead>
               <tr>
                 <th>Källa</th>
@@ -93,198 +97,151 @@
               }
             </tbody>
           </table>
-          <p class="model-hint">Lägre är bättre. "Folket" är baslinjen – slår bedömningen den, har analysen ett faktiskt försprång.</p>
-        }
+        </div>
+        <p class="hint">Lägre är bättre. "Folket" är baslinjen – slår bedömningen den har analysen ett verkligt försprång.</p>
+      }
 
-        @if (accuracy.weightFit; as wf) {
-          <p class="model-hint">
-            Modellvikt: nu {{ wf.currentPoissonWeight | number:'1.2-2' }} (RPS {{ wf.currentRps | number:'1.4-4' }}),
-            bäst i historiken {{ wf.bestPoissonWeight | number:'1.2-2' }} (RPS {{ wf.bestRps | number:'1.4-4' }}) på {{ wf.count }} matcher.
-            @if (wf.count < 100) { För få matcher för att lita på ännu. }
-            @else if (wf.bestPoissonWeight !== wf.currentPoissonWeight) { Överväg att sätta <code>Model:PoissonWeight</code> till {{ wf.bestPoissonWeight }}. }
-          </p>
-        }
+      @if (accuracy.weightFit; as wf) {
+        <p class="hint">
+          Modellvikt: nu {{ wf.currentPoissonWeight | number:'1.2-2' }} (RPS {{ wf.currentRps | number:'1.4-4' }}),
+          bäst i historiken {{ wf.bestPoissonWeight | number:'1.2-2' }} (RPS {{ wf.bestRps | number:'1.4-4' }}) på {{ wf.count }} matcher.
+          @if (wf.count < 100) { För få matcher för att lita på ännu. }
+          @else if (wf.bestPoissonWeight !== wf.currentPoissonWeight) { Överväg att sätta <code>Model:PoissonWeight</code> till {{ wf.bestPoissonWeight }}. }
+        </p>
+      }
 
-        @if (accuracy.valueBacktest; as vb) {
-          <p class="model-hint">
-            Värdeutfall (kvot ≥ 1.2): {{ vb.hits }}/{{ vb.picks }} träffar,
-            utdelningsindex {{ vb.avgPayoutIndex | number:'1.2-2' }}
-            (över 1 = värdet betalade sig mot folkets fördelning).
-          </p>
-        }
-
-        @if (accuracy.calibration.length > 0) {
-          <table class="model-scores">
-            <thead>
-              <tr>
-                <th>Gav sannolikhet</th>
-                <th>Snitt</th>
-                <th>Inträffade</th>
-                <th>Antal</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (b of accuracy.calibration; track b.from) {
-                <tr>
-                  <td>{{ b.from * 100 | number:'1.0-0' }}–{{ b.to * 100 | number:'1.0-0' }}%</td>
-                  <td>{{ b.avgPredicted * 100 | number:'1.0-0' }}%</td>
-                  <td>{{ b.observedFrequency * 100 | number:'1.0-0' }}%</td>
-                  <td>{{ b.count }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-          <p class="model-hint">Kalibrering: i en välkalibrerad modell ligger "Snitt" och "Inträffade" nära varandra.</p>
-        }
-      </mat-card-content>
-    </mat-card>
+      @if (accuracy.calibration.length > 0) {
+        <p class="section-label">Kalibrering – sagt mot inträffat</p>
+        <div class="calib">
+          @for (b of accuracy.calibration; track b.from) {
+            <div class="calib-row">
+              <span>{{ b.from * 100 | number:'1.0-0' }}–{{ b.to * 100 | number:'1.0-0' }} %</span>
+              <div class="dual">
+                <div class="meter"><i class="c-ours" [style.width.%]="b.avgPredicted * 100"></i></div>
+                <div class="meter"><i class="c-public" [style.width.%]="b.observedFrequency * 100"></i></div>
+              </div>
+              <span>{{ b.count }} st</span>
+            </div>
+          }
+        </div>
+        <div class="legend" style="margin-top:10px">
+          <span><i style="background:var(--accent)"></i>Sagd sannolikhet</span>
+          <span><i style="background:#66738f"></i>Inträffade</span>
+        </div>
+        <p class="hint">I en välkalibrerad modell är staplarna lika långa.</p>
+      }
+    </section>
   }
 
-  <!-- Loading -->
   @if (loading) {
-    <div class="spinner-wrapper">
-      <mat-spinner diameter="40" />
-    </div>
+    <div class="loading"><mat-spinner diameter="40" /></div>
   }
 
-  <!-- Systems grouped by round -->
+  <!-- System per omgång -->
   @if (!loading && overview) {
     @for (group of groupedByRound(overview.systems); track group.roundId) {
-      <mat-card class="round-card">
-        <!-- Round header -->
-        <mat-card-header>
-          <mat-card-title class="round-title">
-            Omgång {{ group.drawNumber }}
-            <mat-chip-set>
-              <mat-chip [class]="group.gameType">{{ gameLabel(group.gameType) }}</mat-chip>
-              <mat-chip [class]="group.status === 'closed' ? 'chip-closed' : 'chip-open'">
+      <section class="panel">
+        <div class="round-head">
+          <div>
+            <h2 class="round-title">
+              Omgång {{ group.drawNumber }}
+              <span class="tag">{{ gameLabel(group.gameType) }}</span>
+              <span class="tag" [class.good]="group.status === 'closed'" [class.warn]="group.status !== 'closed'">
                 {{ group.status === 'closed' ? 'Avgjord' : 'Öppen' }}
-              </mat-chip>
-            </mat-chip-set>
-          </mat-card-title>
-          @if (group.roundDate) {
-            <mat-card-subtitle>Stängdes {{ group.roundDate | date:'d MMM yyyy HH:mm':'':'sv' }}</mat-card-subtitle>
-          }
-        </mat-card-header>
-        <mat-card-content>
-          <!-- Fetch result button + outcome grid -->
+              </span>
+            </h2>
+            @if (group.roundDate) {
+              <p class="panel-sub">Stängde {{ group.roundDate | date:'d MMM yyyy, HH:mm':'':'sv' }}</p>
+            }
+          </div>
           @if (group.status === 'closed') {
-            <div class="fetch-result-row">
-              <button mat-stroked-button color="primary"
-                      [disabled]="fetchingRoundId === group.roundId"
-                      (click)="fetchOutcome(group.roundId)">
-                <mat-icon>download</mat-icon>
-                {{ fetchingRoundId === group.roundId ? 'Hämtar…' : 'Hämta resultat' }}
-              </button>
-              @if (group.systems[0].result) {
-                <span class="last-fetched">Resultat beräknat</span>
-              }
-            </div>
+            <button class="btn btn-ghost btn-sm" [disabled]="fetchingRoundId === group.roundId" (click)="fetchOutcome(group.roundId)">
+              <mat-icon>{{ fetchingRoundId === group.roundId ? 'hourglass_top' : 'download' }}</mat-icon>
+              {{ fetchingRoundId === group.roundId ? 'Hämtar…' : 'Hämta resultat' }}
+            </button>
+          }
+        </div>
 
-            @if (outcomes[group.roundId]; as outcome) {
-              @if (missingEventNumbers(outcome).length > 0) {
-                <div class="missing-events-banner">
-                  <mat-icon>warning</mat-icon>
-                  Välj tecken för match {{ missingEventNumbers(outcome).join(', ') }} nedan:
-                </div>
-              }
-              <div class="outcome-grid">
-                @for (sign of outcome.correctSigns; track $index) {
-                  <div class="outcome-slot" [class.outcome-missing]="sign === '?'">
-                    <span class="outcome-event-num">{{ $index + 1 }}</span>
-                    @if (sign !== '?') {
-                      <span class="outcome-sign">{{ sign }}</span>
-                    } @else {
-                      <div class="patch-buttons">
-                        <button mat-mini-fab class="patch-btn"
-                                [disabled]="isPatchingSlot(group.roundId, $index + 1)"
-                                (click)="patchSign(group.roundId, $index + 1, '1')">1</button>
-                        <button mat-mini-fab class="patch-btn"
-                                [disabled]="isPatchingSlot(group.roundId, $index + 1)"
-                                (click)="patchSign(group.roundId, $index + 1, 'X')">X</button>
-                        <button mat-mini-fab class="patch-btn"
-                                [disabled]="isPatchingSlot(group.roundId, $index + 1)"
-                                (click)="patchSign(group.roundId, $index + 1, '2')">2</button>
-                      </div>
-                    }
-                  </div>
-                }
+        @if (group.status === 'closed') {
+          @if (outcomes[group.roundId]; as outcome) {
+            @if (missingEventNumbers(outcome).length > 0) {
+              <div class="banner" style="margin-top:14px">
+                <mat-icon>warning</mat-icon>
+                Välj rätt tecken för match {{ missingEventNumbers(outcome).join(', ') }}.
               </div>
             }
+            <div class="outcome-grid">
+              @for (sign of outcome.correctSigns; track $index) {
+                <div class="oslot" [class.missing]="sign === '?'">
+                  <small>{{ $index + 1 }}</small>
+                  @if (sign !== '?') {
+                    <span class="osign">{{ sign }}</span>
+                  } @else {
+                    <div class="patch">
+                      @for (s of ['1', 'X', '2']; track s) {
+                        <button [disabled]="isPatchingSlot(group.roundId, $index + 1)"
+                                (click)="patchSign(group.roundId, $index + 1, s)">{{ s }}</button>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
           }
+        }
 
-          <!-- Systems in this round -->
-          <mat-accordion>
-            @for (system of group.systems; track system.id) {
-              <mat-expansion-panel class="system-panel">
-                <mat-expansion-panel-header>
-                  <mat-panel-title class="panel-title">
-                    <mat-icon>tune</mat-icon>
-                    {{ system.name }}
-                  </mat-panel-title>
-                  <mat-panel-description class="panel-desc">
-                    <span>{{ system.totalRows }} rader · {{ system.costSek | currency:'SEK':'symbol':'1.0-0':'sv' }}</span>
-                    @if (system.result) {
-                      <span class="best-result" [class]="resultClass(system.result.correctCount)">
-                        Bästa rad: {{ correctCountLabel(system.result.correctCount) }}
-                      </span>
-                    } @else {
-                      <span class="no-result">Inget resultat ännu</span>
-                    }
-                  </mat-panel-description>
-                </mat-expansion-panel-header>
+        <div class="sys-list">
+          @for (system of group.systems; track system.id) {
+            <div class="sys-item">
+              <button class="sys-head" (click)="toggleExpanded(system.id)" [attr.aria-expanded]="expanded.has(system.id)">
+                <div class="sys-name">
+                  <span>{{ system.name }}</span>
+                  <small>{{ system.totalRows | number:'1.0-0':'sv' }} rader · {{ system.costSek | currency:'SEK':'symbol':'1.0-0':'sv' }}</small>
+                </div>
+                @if (system.result) {
+                  <span class="pill" [class]="resultClass(system.result.correctCount)">{{ system.result.correctCount }} rätt</span>
+                } @else {
+                  <span class="pill result-low">Inget resultat</span>
+                }
+                <mat-icon>{{ expanded.has(system.id) ? 'expand_less' : 'expand_more' }}</mat-icon>
+              </button>
 
-                <!-- System details -->
-                <div class="system-details">
-                  <p class="system-meta">Sparat {{ system.createdAt | date:'d MMM yyyy HH:mm':'':'sv' }}</p>
-
+              @if (expanded.has(system.id)) {
+                <div class="sys-body">
+                  <p class="hint" style="margin:0 0 10px">Sparat {{ system.createdAt | date:'d MMM yyyy, HH:mm':'':'sv' }}</p>
                   @if (system.result) {
                     <div class="rows-table">
-                      <div class="rows-header">
-                        <span class="col-row">Rad</span>
-                        <span class="col-outcomes">Tecken</span>
-                        <span class="col-count">Rätt</span>
-                      </div>
+                      <div class="rt-head"><span>Rad</span><span>Tecken</span><span style="text-align:right">Rätt</span></div>
                       @for (row of system.result.rowResults; track row.rowIndex) {
-                        <div class="row-entry" [class.best-row]="isBestRow(row, system)">
-                          <span class="col-row">{{ row.rowIndex + 1 }}</span>
-                          <span class="col-outcomes outcomes-list">
-                            @for (o of row.outcomes; track $index) {
-                              <span class="sign">{{ o }}</span>
-                            }
+                        <div class="rt-row" [class.best]="isBestRow(row, system)">
+                          <span>{{ row.rowIndex + 1 }}</span>
+                          <span class="rt-signs">
+                            @for (o of row.outcomes; track $index) { <span>{{ o }}</span> }
                           </span>
-                          <span class="col-count" [class]="resultClass(row.correctCount)">
+                          <span class="rt-count">
                             {{ row.correctCount }}
-                            @if (isBestRow(row, system)) {
-                              <mat-icon class="star-icon">star</mat-icon>
-                            }
+                            @if (isBestRow(row, system)) { <mat-icon>star</mat-icon> }
                           </span>
                         </div>
                       }
                     </div>
                   } @else {
-                    <p class="no-result-hint">
-                      <mat-icon>info</mat-icon>
-                      Klicka på "Hämta resultat" ovan när omgången är avgjord.
-                    </p>
+                    <p class="hint" style="margin:0">Tryck på "Hämta resultat" när omgången är avgjord.</p>
                   }
                 </div>
-              </mat-expansion-panel>
-            }
-          </mat-accordion>
-        </mat-card-content>
-      </mat-card>
+              }
+            </div>
+          }
+        </div>
+      </section>
     }
 
-    <!-- Empty state -->
     @if (overview.systems.length === 0) {
-      <mat-card class="empty-card">
-        <mat-card-content>
-          <mat-icon>folder_open</mat-icon>
-          <p>Inga sparade system ännu.</p>
-          <p class="hint">Gå till <strong>System</strong> och klicka "Spara system" efter att ha optimerat.</p>
-        </mat-card-content>
-      </mat-card>
+      <section class="panel empty">
+        <div class="empty-icon"><mat-icon>bookmarks</mat-icon></div>
+        <h3>Inga sparade system ännu</h3>
+        <p>Optimera ett system under <strong>System</strong> och spara det, så dyker det upp här.</p>
+      </section>
     }
   }
 
