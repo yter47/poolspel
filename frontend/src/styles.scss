@@ -780,6 +780,7 @@ input[type='number'].field {
 // =====================================================================
 .hero {
   overflow: hidden;
+  overflow: clip; /* glöden får aldrig scrolla in innehållet i sidled */
   padding: 26px;
 
   &::after {
@@ -1567,3 +1568,17 @@ button.cs:not(.on):hover { color: var(--text); border-color: var(--border-strong
 .mat-mdc-progress-spinner { --mdc-circular-progress-active-indicator-color: var(--accent); }
 
 .push-right { margin-left: auto; }
+
+/* Uppdatera-rad i omgångens hero */
+.refresh-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.refresh-meta { color: var(--text-3); font-size: 0.82rem; }
+.spin { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

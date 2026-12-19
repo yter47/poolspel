@@ -9,14 +9,14 @@
                    (valueChange)="onGameChange($any($event))" ariaLabel="Välj spel" />
   </section>
 
-  @if (loading) {
+  @if (loading && !draw) {
     <div class="loading">
       <mat-spinner diameter="40" />
       <span>Hämtar omgången…</span>
     </div>
   }
 
-  @if (!loading && draw) {
+  @if (draw) {
     <!-- Hero med nyckeltal -->
     <section class="panel hero">
       <div class="hero-top">
@@ -48,6 +48,16 @@
           <span class="kpi-label">Matcher</span>
           <span class="kpi-value">{{ draw.matches.length }}</span>
         </div>
+      </div>
+
+      <div class="refresh-row">
+        <span class="refresh-meta">
+          @if (fetchedAt) { Hämtad {{ fetchedAt | date:'HH:mm' }} · {{ fetchedAgo }} }
+        </span>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="refresh()" [disabled]="loading">
+          <mat-icon [class.spin]="loading">refresh</mat-icon>
+          {{ loading ? 'Hämtar…' : 'Uppdatera' }}
+        </button>
       </div>
     </section>
 

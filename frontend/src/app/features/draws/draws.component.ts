@@ -11,6 +11,9 @@ import { GAME_OPTIONS, SegmentedComponent } from '../../shared/segmented.compone
 
 type Sign = '1' | 'X' | '2';
 
+/** Servern cachar Svenska Spel i 5 min, så äldre än så är värt att hämta om. */
+const StaleAfterMs = 5 * 60_000;
+
 @Component({
   selector: 'app-draws',
   standalone: true,
@@ -34,18 +37,31 @@ export class DrawsComponent implements OnInit, OnDestroy {
   selectedGame: GameType = 'stryktipset';
   draw: Draw | null = null;
   loading = false;
+  /** När appen senast fick svar från servern (som i sin tur cachar Svenska Spel i 5 min). */
+  fetchedAt: Date | null = null;
 
   /** Uppdateras varje halvminut så att nedräkningen lever. */
   now = Date.now();
   private timer?: ReturnType<typeof setInterval>;
 
+  /** Hämta på nytt när appen öppnas igen från hemskärmen och siffrorna är gamla. */
+  private readonly onVisible = () => {
+    if (document.visibilityState !== 'visible') return;
+    this.now = Date.now();
+    if (!this.loading && this.fetchedAt && this.now - this.fetchedAt.getTime() > StaleAfterMs) {
+      this.refresh();
+    }
+  };
+
   ngOnInit(): void {
     this.loadDraw();
     this.timer = setInterval(() => (this.now = Date.now()), 30_000);
+    document.addEventListener('visibilitychange', this.onVisible);
   }
 
   ngOnDestroy(): void {
     clearInterval(this.timer);
+    document.removeEventListener('visibilitychange', this.onVisible);
   }
 
   onGameChange(game: GameType): void {
@@ -53,13 +69,23 @@ export class DrawsComponent implements OnInit, OnDestroy {
     this.loadDraw();
   }
 
-  loadDraw(): void {
+  /** Hämtar om odds och folkets spel men låter nuvarande siffror ligga kvar under tiden. */
+  refresh(): void {
+    this.loadDraw(true);
+  }
+
+  loadDraw(keepCurrent = false): void {
     this.loading = true;
-    this.draw = null;
+    if (!keepCurrent) {
+      this.draw = null;
+      this.fetchedAt = null;
+    }
 
     this.drawService.getCurrentDraw(this.selectedGame).subscribe({
       next: (draw) => {
         this.draw = draw;
+        this.fetchedAt = new Date();
+        this.now = Date.now();
         this.loading = false;
       },
       error: (err) => {
@@ -80,6 +106,15 @@ export class DrawsComponent implements OnInit, OnDestroy {
 
   get matches(): Match[] {
     return this.draw?.matches ?? [];
+  }
+
+  /** "nyss", "4 min sedan", "2 h sedan". */
+  get fetchedAgo(): string {
+    if (!this.fetchedAt) return '';
+    const min = Math.floor((this.now - this.fetchedAt.getTime()) / 60_000);
+    if (min < 1) return 'nyss';
+    if (min < 60) return `${min} min sedan`;
+    return `${Math.floor(min / 60)} h sedan`;
   }
 
   get isClosed(): boolean {
