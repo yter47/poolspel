@@ -40,6 +40,10 @@ public class DrawService : IDrawService
     {
         var draws = await GetDrawsAsync(game);
 
+        // Mellan omgångar (t.ex. efter lördagens stängning) har Svenska Spel ingen omgång alls
+        if (draws.Count == 0)
+            throw new NoOpenDrawException(game);
+
         // Returnera den omgång som stänger närmast i framtiden (eller den senaste)
         var current = draws
             .OrderBy(d => d.CloseTime)
@@ -240,3 +244,7 @@ public class DrawService : IDrawService
         return idx > 0 ? desc[(idx + 3)..].Trim() : desc;
     }
 }
+
+/// <summary>Svenska Spel har ingen omgång öppen för spelet just nu. Blir 404 i API:t.</summary>
+public class NoOpenDrawException(string game) : Exception(
+    $"Ingen öppen {(game.Equals("europatipset", StringComparison.OrdinalIgnoreCase) ? "Europatips" : "Stryktips")}omgång just nu – nästa öppnar snart.");

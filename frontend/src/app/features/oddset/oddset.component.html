@@ -1,0 +1,398 @@
+<div class="stack">
+
+  <section class="page-head">
+    <div>
+      <p class="eyebrow">Oddset</p>
+      <h1>Bygg en kupong</h1>
+      <p class="lead">
+        Välj matcher, så väljer Claude ett spel i varje match: resultat, mål, handikapp eller målskytt.
+        Sedan väljer du om det blir singlar, dubblar, tripplar eller allt i en kombination.
+      </p>
+    </div>
+  </section>
+
+  <!-- 1. Matcher -->
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2 class="panel-title">1. Välj matcher</h2>
+        <p class="panel-sub">Odds direkt från Oddset. Högst {{ maxEvents }} matcher per kupong.</p>
+      </div>
+      @if (state.selected.size > 0) {
+        <span class="tag good">{{ state.selected.size }} valda</span>
+      }
+    </div>
+
+    @if (loadingLeagues) {
+      <div class="loading"><mat-spinner diameter="32" /><span>Hämtar ligor…</span></div>
+    } @else {
+      <div class="chips league-chips">
+        @for (l of visibleLeagues; track l.path) {
+          <button class="chip-btn" [class.active]="state.activeLeague === l.path" [class.empty-league]="l.matchCount === 0"
+                  (click)="selectLeague(l.path)">
+            {{ leagueLabel(l) }}
+            @if (l.matchCount !== null) { <span class="faint">{{ l.matchCount }}</span> }
+          </button>
+        }
+        @if (leagues.length > visibleLeagues.length || showAllLeagues) {
+          <button class="chip-btn" (click)="showAllLeagues = !showAllLeagues">
+            <mat-icon>{{ showAllLeagues ? 'expand_less' : 'expand_more' }}</mat-icon>
+            {{ showAllLeagues ? 'Färre' : 'Fler ligor' }}
+          </button>
+        }
+      </div>
+    }
+
+    @if (loadingEvents) {
+      <div class="loading"><mat-spinner diameter="32" /><span>Hämtar matcher…</span></div>
+    } @else if (state.activeLeague) {
+      @if (events.length === 0) {
+        <p class="hint">Inga kommande matcher i den här ligan just nu.</p>
+      }
+      <div class="match-list odds-list">
+        @for (e of events; track e.id) {
+          <button type="button" class="match-row odds-row" [class.selected]="isSelected(e)" (click)="toggle(e)"
+                  [attr.aria-pressed]="isSelected(e)">
+            <mat-icon class="check">{{ isSelected(e) ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+            <div class="teams">
+              <span class="team">{{ e.homeTeam }}</span>
+              <span class="team away">{{ e.awayTeam }}</span>
+            </div>
+            <time class="match-time">{{ e.start | date:'EEE d/M HH:mm':'':'sv' }}</time>
+            <span class="odds3">
+              <span><small>1</small>{{ odds(e.oddsHome) }}</span>
+              <span><small>X</small>{{ odds(e.oddsDraw) }}</span>
+              <span><small>2</small>{{ odds(e.oddsAway) }}</span>
+            </span>
+          </button>
+        }
+      </div>
+    }
+
+    @if (state.selected.size > 0) {
+      <div class="selected-strip">
+        <div class="chips scroll-x">
+          @for (e of selectedEvents; track e.id) {
+            <button class="chip-btn active" (click)="toggle(e)" [attr.aria-label]="'Ta bort ' + e.homeTeam + ' – ' + e.awayTeam">
+              {{ e.homeTeam }} – {{ e.awayTeam }}<mat-icon>close</mat-icon>
+            </button>
+          }
+        </div>
+        <div class="bet-types">
+          <span class="toolbar-label">Appen får välja bland</span>
+          <div class="chips">
+            @for (t of betTypeOptions; track t.value) {
+              <button class="chip-btn" [class.active]="state.betTypes.has(t.value)" (click)="toggleBetType(t.value)"
+                      [attr.aria-pressed]="state.betTypes.has(t.value)">
+                <mat-icon>{{ state.betTypes.has(t.value) ? 'check' : t.icon }}</mat-icon>{{ t.label }}
+              </button>
+            }
+          </div>
+        </div>
+        <div class="cta-row">
+          <button class="btn btn-primary btn-cta" (click)="analyze()" [disabled]="analyzing">
+            <mat-icon>{{ analyzing && withClaude ? 'hourglass_top' : 'auto_awesome' }}</mat-icon>
+            {{ analyzing && withClaude ? 'Väljer spel…' : (state.analyses.length && !needsAnalysis ? 'Välj spel på nytt' : 'Välj spel åt mig') }}
+          </button>
+          <button class="btn btn-ghost btn-sm" (click)="analyze(false)" [disabled]="analyzing"
+                  matTooltip="Räknar värde på alla spel i matcherna utan Claude – kostar inget">
+            <mat-icon>trending_up</mat-icon>Sök värde
+          </button>
+          <button class="btn btn-ghost btn-sm" (click)="clearAll()" [disabled]="analyzing">
+            <mat-icon>delete_sweep</mat-icon>Rensa
+          </button>
+        </div>
+      </div>
+    }
+  </section>
+
+  @if (analyzing) {
+    <div class="loading">
+      <mat-spinner diameter="40" />
+      @if (withClaude) {
+        <span>Hämtar alla spel, statistik och Claudes val…<br><span class="faint">Det kan ta 10–60 sekunder.</span></span>
+      } @else {
+        <span>Räknar värde på alla spel…<br><span class="faint">Utan Claude – brukar ta några sekunder.</span></span>
+      }
+    </div>
+  }
+
+  @if (!analyzing && claudeWarning) {
+    <div class="banner claude-warning" role="alert">
+      <mat-icon>{{ state.claudeStatus === 'no-credits' ? 'account_balance_wallet' : 'error_outline' }}</mat-icon>
+      <span>{{ claudeWarning }}</span>
+    </div>
+  }
+
+  <!-- Plusspel -->
+  @if (!analyzing && state.analyses.length > 0) {
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">Plusspel</h2>
+          @if (sharpInfo?.covered) {
+            <p class="panel-sub">Spel där Oddset betalar mer än {{ sharpInfo!.source }}s rättvisa pris. Tryck för att lägga på kupongen.</p>
+          } @else {
+            <p class="panel-sub">Spel där vår bedömning är högre än Oddsets. Tryck för att lägga på kupongen.</p>
+          }
+        </div>
+      </div>
+
+      @if (sharpInfo; as si) {
+        <p class="hint sharp-status">
+          <mat-icon>swap_horiz</mat-icon>
+          <span>
+            Börsodds för {{ si.covered }} av {{ si.total }} matcher@if (si.updated) {, uppdaterade {{ si.updated }}}@if (state.sharpRemaining !== null) { · {{ state.sharpRemaining }} anrop kvar i månaden}.
+            @for (m of si.missing; track m) { <br><span class="faint">Saknas: {{ m }}</span> }
+          </span>
+        </p>
+      }
+
+      @if (valueBets.length > 0) {
+        <div class="alt-list">
+          <div class="alt-legend"><span>Spel</span><span>Odds</span><span>Chans</span><span>Värde</span></div>
+          @for (v of valueBets; track v.selection.id) {
+            <button type="button" class="alt-row" [class.chosen]="isChosen(v.analysis, v.selection)" (click)="chooseValue(v)">
+              <span class="alt-name">
+                <small>{{ v.analysis.homeTeam }} – {{ v.analysis.awayTeam }} · {{ v.selection.market }}</small>
+                {{ v.selection.label }}
+                @if (v.selection.sharpProbability != null) {
+                  <small>Oddset {{ pct(v.selection.marketProbability) }} · börsen {{ pct(v.selection.sharpProbability) }}</small>
+                } @else {
+                  <small>Oddset {{ pct(v.selection.marketProbability) }} · modell {{ pct(v.selection.modelProbability) }} · bara modell</small>
+                }
+              </span>
+              <span class="num">{{ odds(v.selection.odds) }}</span>
+              <span class="num">{{ pct(v.selection.probability) }}</span>
+              <span class="num" [class]="evClass(v.selection.ev)">{{ ev(v.selection.ev) }}</span>
+            </button>
+          }
+        </div>
+      } @else {
+        @if (sharpInfo?.covered) {
+          <p class="hint">Inga plusspel just nu – Oddset betalar inte mer än börsens rättvisa pris för något av spelen. Det är det vanliga; prova fler matcher eller närmare avspark.</p>
+        } @else {
+          <p class="hint">Inga spel med positivt värde bland de valda speltyperna – utan börsodds äter Oddsets marginal upp värdet.</p>
+        }
+      }
+
+      @if (hiddenLongshots > 0 || showLongshots) {
+        <button class="btn btn-ghost btn-sm alt-toggle" (click)="showLongshots = !showLongshots">
+          <mat-icon>{{ showLongshots ? 'visibility_off' : 'visibility' }}</mat-icon>
+          {{ showLongshots ? 'Dölj skrällar' : 'Visa ' + hiddenLongshots + ' skrällar (under 25 % chans)' }}
+        </button>
+      }
+      <p class="hint">
+        Plus mot börsen betyder att Oddset betalar mer än det marginalfria priset på Betfair-börsen eller Pinnacle –
+        det mest pålitliga tecknet på värde. Vinsten syns först över många spel, och oddsen rör sig: kolla att
+        Oddsets odds finns kvar innan du spelar. Rader märkta "bara modell" (hörnor, kort, skott) är osäkrare.
+      </p>
+    </section>
+  }
+
+  <!-- 2. Spelen -->
+  @if (!analyzing && state.analyses.length > 0) {
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">2. Spelen</h2>
+          <p class="panel-sub">Tryck på <strong>Byt spel</strong> för att välja något annat i matchen.</p>
+        </div>
+      </div>
+
+      <div class="bet-list">
+        @for (a of state.analyses; track a.eventId) {
+          <article class="bet-card">
+            <div class="bet-head">
+              <div class="teams">
+                <span class="team">{{ a.homeTeam }} – {{ a.awayTeam }}</span>
+                <span class="team away">{{ a.league }} · {{ a.start | date:'EEE d/M HH:mm':'':'sv' }}</span>
+              </div>
+              <button class="icon-btn" (click)="remove(a)" aria-label="Ta bort matchen"><mat-icon>close</mat-icon></button>
+            </div>
+
+            @if (leg(a); as l) {
+              <div class="bet-pick">
+                <div class="bp-main">
+                  <span class="bp-market">{{ l.selection.market }}</span>
+                  <span class="bp-label">{{ l.selection.label }}</span>
+                </div>
+                <span class="bp-odds">{{ odds(l.selection.odds) }}</span>
+              </div>
+
+              <div class="tags">
+                @if (l.fromClaude) {
+                  <span class="tag ai"><mat-icon>auto_awesome</mat-icon>Claudes val</span>
+                } @else if (a.pick && isChosen(a, a.pick.selection)) {
+                  <span class="tag"><mat-icon>functions</mat-icon>Modellens val</span>
+                } @else {
+                  <span class="tag"><mat-icon>touch_app</mat-icon>Ditt val</span>
+                }
+                @if (a.pick && isChosen(a, a.pick.selection)) {
+                  <span class="tag" [class.good]="a.pick.confidence === 'high'" [class.warn]="a.pick.confidence === 'medium'"
+                        [class.bad]="a.pick.confidence === 'low'">{{ confidenceLabel(a.pick.confidence) }}</span>
+                }
+                <span class="tag" matTooltip="Vår chans att spelet går in. Oddset: {{ pct(l.selection.marketProbability) }}">
+                  Chans {{ pct(l.probability) }}
+                </span>
+                <span class="tag" [class.good]="l.ev > 0.005" [class.bad]="l.ev < -0.05"
+                      matTooltip="Förväntad avkastning per insatt krona">Värde {{ ev(l.ev) }}</span>
+              </div>
+
+              @if (a.pick && isChosen(a, a.pick.selection) && a.pick.reasoning) {
+                <p class="reasoning open">{{ a.pick.reasoning }}</p>
+              }
+            } @else {
+              <p class="hint">Inga spel hittades för matchen.</p>
+            }
+
+            @if (a.candidates.length > 0) {
+              <button class="btn btn-ghost btn-sm alt-toggle" (click)="toggleAlternatives(a.eventId)">
+                <mat-icon>{{ openAlternatives.has(a.eventId) ? 'expand_less' : 'swap_horiz' }}</mat-icon>
+                {{ openAlternatives.has(a.eventId) ? 'Stäng' : 'Byt spel' }}
+              </button>
+            }
+
+            @if (openAlternatives.has(a.eventId)) {
+              <div class="alt-list">
+                <div class="alt-legend"><span>Spel</span><span>Odds</span><span>Chans</span><span>Värde</span></div>
+                @for (g of alternatives(a); track g.title) {
+                  <div class="alt-section">{{ g.title }}</div>
+                  @for (s of g.items; track s.id) {
+                    <button type="button" class="alt-row" [class.chosen]="isChosen(a, s)" (click)="choose(a, s)">
+                      <span class="alt-name">
+                        <small>{{ s.market }}@if (isPick(a, s)) { · <b class="ai-mark">{{ a.pick!.source === 'claude' ? 'Claudes val' : 'Modellens val' }}</b>}</small>
+                        {{ s.label }}
+                      </span>
+                      <span class="num">{{ odds(s.odds) }}</span>
+                      <span class="num">{{ pct(s.probability) }}</span>
+                      <span class="num" [class]="evClass(s.ev)">{{ ev(s.ev) }}</span>
+                    </button>
+                  }
+                }
+                @if (a.scorers.length > 0) {
+                  <div class="alt-section">Målskyttar</div>
+                  @for (s of a.scorers; track s.id) {
+                    <button type="button" class="alt-row" [class.chosen]="isChosen(a, s)" (click)="choose(a, s)">
+                      <span class="alt-name">
+                        @if (isPick(a, s)) { <small><b class="ai-mark">{{ a.pick!.source === 'claude' ? 'Claudes val' : 'Modellens val' }}</b></small> }
+                        {{ s.label }}
+                      </span>
+                      <span class="num">{{ odds(s.odds) }}</span>
+                      <span class="num">{{ pct(s.probability) }}</span>
+                      <span class="num" [class]="evClass(s.ev)">{{ ev(s.ev) }}</span>
+                    </button>
+                  }
+                }
+                <p class="hint">
+                  Förväntade mål {{ a.lambdaHome.toFixed(2).replace('.', ',') }}–{{ a.lambdaAway.toFixed(2).replace('.', ',') }}.
+                  @if (a.modelLambdaHome === null) { Statistik saknas, så chanserna bygger på oddsen. }
+                  Hörnor, kort och skott bygger på lagens säsongssnitt.
+                  Målskyttarnas chans utgår från Oddsets pris.
+                </p>
+              </div>
+            }
+          </article>
+        }
+      </div>
+    </section>
+
+    <!-- 3. Kupong -->
+    @if (couponLegs.length > 0) {
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">3. Kupong</h2>
+            <p class="panel-sub">Välj en eller flera spelformer. Med flera blir det ett system.</p>
+          </div>
+        </div>
+
+        <div class="chips size-chips">
+          @for (k of sizeOptions; track k) {
+            <button class="chip-btn" [class.active]="state.sizes.has(k)" (click)="toggleSize(k)"
+                    [attr.aria-pressed]="state.sizes.has(k)">
+              @if (state.sizes.has(k)) { <mat-icon>check</mat-icon> }
+              {{ k === couponLegs.length && k > 1 ? 'Allt i ett' : sizeLabel(k) }}
+              <span class="faint">· {{ binomial(couponLegs.length, k) }} {{ binomial(couponLegs.length, k) === 1 ? 'rad' : 'rader' }}</span>
+            </button>
+          }
+        </div>
+
+        <label class="stake-field">
+          <span>Insats per rad</span>
+          <input class="field" type="number" inputmode="decimal" min="1" step="1" [(ngModel)]="state.stake" />
+          <span class="faint">kr</span>
+        </label>
+
+        @if (summary; as s) {
+          @if (s.rows.length === 0) {
+            <p class="hint">Välj minst en spelform.</p>
+          } @else {
+            <div class="kpis">
+              <div class="kpi">
+                <span class="kpi-label">Rader</span>
+                <span class="kpi-value">{{ s.rows.length }}</span>
+                <span class="kpi-sub">Insats {{ kr(s.totalStake) }}</span>
+              </div>
+              <div class="kpi">
+                <span class="kpi-label">Max vinst</span>
+                <span class="kpi-value">{{ kr(s.maxWin) }}</span>
+                <span class="kpi-sub">om allt går in</span>
+              </div>
+              <div class="kpi">
+                <span class="kpi-label">Chans till vinst</span>
+                <span class="kpi-value">{{ pct(s.profitChance) }}</span>
+                <span class="kpi-sub">Någon rad går in: {{ pct(s.anyRowHits) }}</span>
+              </div>
+              <div class="kpi">
+                <span class="kpi-label">Förväntat</span>
+                <span class="kpi-value" [class]="evClass(s.totalStake ? s.expectedProfit / s.totalStake : 0)">
+                  {{ ev(s.totalStake ? s.expectedProfit / s.totalStake : 0) }}
+                </span>
+                <span class="kpi-sub">≈ {{ s.expectedProfit >= 0 ? '+' : '−' }}{{ kr(Math.abs(s.expectedProfit)) }} per kupong</span>
+              </div>
+            </div>
+
+            <button class="btn btn-ghost btn-sm rows-toggle" (click)="showRows = !showRows">
+              <mat-icon>{{ showRows ? 'expand_less' : 'list' }}</mat-icon>
+              {{ showRows ? 'Dölj rader' : 'Visa rader' }}
+            </button>
+
+            @if (showRows) {
+              <div class="coupon-rows">
+                @for (r of s.rows; track $index) {
+                  <div class="crow">
+                    <div class="crow-legs">
+                      @for (l of r.legs; track l.eventId) {
+                        <span class="crow-leg"><b>{{ l.selection.label }} <span class="num muted">{{ odds(l.selection.odds) }}</span></b><small class="faint">{{ l.match }}</small></span>
+                      }
+                    </div>
+                    <div class="crow-odds">
+                      <span class="num">{{ odds(r.odds) }}</span>
+                      <span class="faint num">{{ kr(r.odds * validStake) }}</span>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          }
+        }
+
+        <p class="hint">
+          Appen lägger inga spel. Lägg kupongen själv på Oddset hos Svenska Spel – oddsen kan ha ändrats sedan de hämtades.
+          Förväntat värde är en uppskattning; spelbolagets marginal gör att de flesta spel är negativa i längden.
+          Spela med pengar du har råd att förlora.
+        </p>
+      </section>
+    }
+  }
+
+  @if (!analyzing && state.analyses.length === 0 && state.selected.size === 0 && !loadingLeagues) {
+    <section class="panel empty">
+      <div class="empty-icon"><mat-icon>confirmation_number</mat-icon></div>
+      <h3>Ingen kupong ännu</h3>
+      <p>Välj en liga och tryck på matcherna du vill spela på. Sedan trycker du på <strong>Välj spel åt mig</strong>.</p>
+    </section>
+  }
+
+</div>

@@ -20,7 +20,7 @@ public record RowResultDto(int RowIndex, List<string> Outcomes, int CorrectCount
 // DTOs for overview
 public record SystemOverviewDto(
     int Id, string Name, int TotalRows, decimal CostSek, DateTime CreatedAt,
-    RoundDto Round, SystemResultDto? Result);
+    RoundDto Round, SystemResultDto? Result, List<MatchSelection> Selections);
 public record OverviewStatsDto(int BestCorrectCount, double AverageCorrectCount, decimal TotalSpentSek, int TotalSystems);
 public record OverviewResponseDto(List<SystemOverviewDto> Systems, OverviewStatsDto Stats);
 

@@ -124,7 +124,7 @@ public class SavedSystemService(PoolSpelDbContext db, IConfiguration configurati
             }
         }
 
-        return BacktestCalculator.Calculate(records, configuration.GetValue("Model:PoissonWeight", 0.35));
+        return BacktestCalculator.Calculate(records, configuration.GetValue("Model:PoissonWeight", 0.0));
     }
 
     private static SavedSystemDto ToDto(SystemEntity s) =>
@@ -137,7 +137,23 @@ public class SavedSystemService(PoolSpelDbContext db, IConfiguration configurati
             : s.Round.Status;
         return new(s.Id, s.Name, s.TotalRows, s.CostSek, s.CreatedAt,
             new RoundDto(s.Round.Id, s.Round.DrawNumber, s.Round.GameType, s.Round.RoundDate, status, s.Round.CreatedAt),
-            ToResultDto(s.SystemResult));
+            ToResultDto(s.SystemResult),
+            ReadSelections(s.SelectionsJson));
+    }
+
+    /// <summary>Tecknen per match som systemet sparades med (tom lista om JSON saknas eller är trasig).</summary>
+    private static List<MatchSelection> ReadSelections(string json)
+    {
+        try
+        {
+            return (JsonSerializer.Deserialize<List<MatchSelection>>(json, JsonOpts) ?? [])
+                .OrderBy(m => m.EventNumber)
+                .ToList();
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 
     private static SystemResultDto? ToResultDto(SystemResultEntity? r)

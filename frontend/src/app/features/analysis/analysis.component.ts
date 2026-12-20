@@ -6,7 +6,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSliderModule } from '@angular/material/slider';
 import { FormsModule } from '@angular/forms';
-import { AnalysisService } from '../../core/services/analysis.service';
+import { AnalysisService, ClaudeStatus } from '../../core/services/analysis.service';
 import { MatchAnalysis, Probability, Sign, pick } from '../../core/models/analysis.model';
 import { GameType } from '../../core/models/draw.model';
 import { GAME_OPTIONS, SegmentedComponent } from '../../shared/segmented.component';
@@ -139,13 +139,34 @@ export class AnalysisComponent {
     this.resetFilters();
   }
 
+  /** Status för Claude-steget i senaste analysen (null innan någon analys körts). */
+  claudeStatus: ClaudeStatus | null = null;
+
+  /** Varningstext när Claude inte kunde användas; null när allt är som det ska. */
+  get claudeWarning(): string | null {
+    switch (this.claudeStatus) {
+      case 'no-credits':
+        return 'Claude-saldot är slut (eller en utgiftsgräns är nådd). Analysen körs utan AI-justeringar och motiveringar – fyll på under Billing i Claude Console.';
+      case 'auth':
+        return 'Claude API-nyckeln fungerar inte. Analysen körs utan AI-justeringar – kontrollera nyckeln i Claude Console.';
+      case 'refused':
+      case 'error':
+        return 'Claude svarade inte den här gången. Analysen körs utan AI-justeringar – försök igen om en stund.';
+      default:
+        return null;
+    }
+  }
+
   analyze(): void {
     this.loading = true;
     this.analyses = [];
 
+    this.claudeStatus = null;
+
     this.analysisService.analyzeDrawWithStats(this.selectedGame).subscribe({
-      next: (analyses) => {
+      next: ({ analyses, claudeStatus }) => {
         this.analyses = analyses;
+        this.claudeStatus = claudeStatus;
         this.loading = false;
         this.snackBar.open(`Analys klar – ${analyses.length} matcher analyserade`, 'Stäng', { duration: 4000 });
       },
@@ -153,7 +174,9 @@ export class AnalysisComponent {
         this.loading = false;
         const msg = err.status === 504
           ? 'Analysen tog för lång tid – försök igen'
-          : 'Kunde inte genomföra analysen. Kontrollera att backend körs.';
+          : err.status === 404 && typeof err.error === 'string'
+            ? err.error
+            : 'Kunde inte genomföra analysen. Kontrollera att backend körs.';
         this.snackBar.open(msg, 'Stäng', { duration: 8000, panelClass: ['snack-error'] });
         console.error('Analysfel:', err);
       }
@@ -216,7 +239,7 @@ export class AnalysisComponent {
   }
 
   sourceLabel(source: string): string {
-    const names: Record<string, string> = { xg: 'xG', goals: 'mål', season: 'säsongstabell', prior: 'ligasnitt' };
+    const names: Record<string, string> = { ratings: 'lagstyrkor', xg: 'xG', goals: 'mål', season: 'säsongstabell', prior: 'ligasnitt' };
     return source.split('+').map(s => names[s] ?? s).join(' + ');
   }
 

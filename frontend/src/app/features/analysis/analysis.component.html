@@ -29,6 +29,13 @@
     </div>
   }
 
+  @if (!loading && claudeWarning) {
+    <div class="banner claude-warning" role="alert">
+      <mat-icon>{{ claudeStatus === 'no-credits' ? 'account_balance_wallet' : 'error_outline' }}</mat-icon>
+      <span>{{ claudeWarning }}</span>
+    </div>
+  }
+
   @if (!loading && analyses.length > 0) {
     <!-- Filter och sortering -->
     <section class="panel">

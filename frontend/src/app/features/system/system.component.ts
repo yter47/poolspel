@@ -226,7 +226,9 @@ export class SystemComponent implements OnInit {
           this.loading = false;
           const msg = err.status === 504
             ? 'Optimeringen tog för lång tid – försök igen'
-            : 'Kunde inte optimera systemet.';
+            : err.status === 404 && typeof err.error === 'string'
+              ? err.error
+              : 'Kunde inte optimera systemet.';
           this.snackBar.open(msg, 'Stäng', { duration: 8000, panelClass: ['snack-error'] });
         }
       });

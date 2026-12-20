@@ -25,23 +25,29 @@ public record LeagueTable(Dictionary<int, TeamStanding> Teams, double HomeGoalsA
 ///
 /// Bayesiansk krympning: med 5 matcher xG är bruset stort, så priorn gör mycket nytta.
 /// </summary>
+/// <summary>Inställningar för StrengthEstimator (justerbara för backtest).</summary>
+public sealed record StrengthOptions(
+    double PriorWeight = 4.0,
+    double XgWeight = 1.5,
+    double GoalsWeight = 1.0,
+    double HalfLifeDays = 120.0,
+    int MaxSeasonGames = 19)
+{
+    public static readonly StrengthOptions Default = new();
+}
+
 public static class StrengthEstimator
 {
     public const double DefaultLeagueHomeGoals = 1.50;
     public const double DefaultLeagueAwayGoals = 1.20;
 
-    private const double PriorWeight = 4.0;
-    private const double XgWeight = 1.5;
-    private const double GoalsWeight = 1.0;
-    private const double HalfLifeDays = 120.0;
-    private const int MaxSeasonGames = 19;
-
     public static TeamStrengthInput? Estimate(
         IReadOnlyList<RecentMatch> homeRecent, TeamStanding? homeStanding,
         IReadOnlyList<RecentMatch> awayRecent, TeamStanding? awayStanding,
         double? leagueHomeGoals, double? leagueAwayGoals,
-        DateTime asOf)
+        DateTime asOf, StrengthOptions? options = null)
     {
+        var o = options ?? StrengthOptions.Default;
         double h = leagueHomeGoals is > 0.3 and < 4 ? leagueHomeGoals.Value : DefaultLeagueHomeGoals;
         double a = leagueAwayGoals is > 0.3 and < 4 ? leagueAwayGoals.Value : DefaultLeagueAwayGoals;
 
@@ -50,10 +56,10 @@ public static class StrengthEstimator
         if (!homeHasData || !awayHasData) return null;
 
         var sources = new HashSet<string>();
-        var homeScored = Rate(homeRecent, homeStanding?.Home, contextHome: true, scored: true, h, a, asOf, sources);
-        var homeConceded = Rate(homeRecent, homeStanding?.Home, contextHome: true, scored: false, h, a, asOf, sources);
-        var awayScored = Rate(awayRecent, awayStanding?.Away, contextHome: false, scored: true, h, a, asOf, sources);
-        var awayConceded = Rate(awayRecent, awayStanding?.Away, contextHome: false, scored: false, h, a, asOf, sources);
+        var homeScored = Rate(homeRecent, homeStanding?.Home, contextHome: true, scored: true, h, a, asOf, sources, o);
+        var homeConceded = Rate(homeRecent, homeStanding?.Home, contextHome: true, scored: false, h, a, asOf, sources, o);
+        var awayScored = Rate(awayRecent, awayStanding?.Away, contextHome: false, scored: true, h, a, asOf, sources, o);
+        var awayConceded = Rate(awayRecent, awayStanding?.Away, contextHome: false, scored: false, h, a, asOf, sources, o);
 
         double sample = (homeScored.Sample + awayScored.Sample) / 2;
 
@@ -72,7 +78,7 @@ public static class StrengthEstimator
     /// <param name="scored">true = gjorda mål, false = insläppta mål</param>
     private static (double Value, double Sample) Rate(
         IReadOnlyList<RecentMatch> recent, VenueRecord? season,
-        bool contextHome, bool scored, double h, double a, DateTime asOf, HashSet<string> sources)
+        bool contextHome, bool scored, double h, double a, DateTime asOf, HashSet<string> sources, StrengthOptions o)
     {
         // Förväntat värde för statistiken i en given arena enligt ligasnittet
         double Baseline(bool atHome) => (atHome, scored) switch
@@ -84,13 +90,13 @@ public static class StrengthEstimator
         };
 
         double prior = Baseline(contextHome);
-        double num = PriorWeight * prior;
-        double den = PriorWeight;
+        double num = o.PriorWeight * prior;
+        double den = o.PriorWeight;
         double sample = 0;
 
         if (season is { Played: > 0 })
         {
-            int n = Math.Min(season.Played, MaxSeasonGames);
+            int n = Math.Min(season.Played, o.MaxSeasonGames);
             double rate = (scored ? season.GoalsFor : season.GoalsAgainst) / (double)season.Played;
             num += n * rate;
             den += n;
@@ -102,14 +108,14 @@ public static class StrengthEstimator
         {
             double? xg = scored ? m.XgFor : m.XgAgainst;
             double value = xg ?? (scored ? m.GoalsFor : m.GoalsAgainst);
-            double typeWeight = xg.HasValue ? XgWeight : GoalsWeight;
+            double typeWeight = xg.HasValue ? o.XgWeight : o.GoalsWeight;
             sources.Add(xg.HasValue ? "xg" : "goals");
 
             // Räkna om till rätt arena: en bortamatch säger något om hemmastyrkan, men skalad
             double venueFactor = Baseline(contextHome) / Baseline(m.IsHome);
 
             double days = Math.Max(0, (asOf - m.Date).TotalDays);
-            double decay = Math.Pow(0.5, days / HalfLifeDays);
+            double decay = Math.Pow(0.5, days / o.HalfLifeDays);
 
             double w = typeWeight * decay;
             num += w * value * venueFactor;

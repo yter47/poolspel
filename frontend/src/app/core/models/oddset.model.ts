@@ -1,0 +1,81 @@
+export interface OddsetLeague {
+  path: string;
+  name: string;
+  country: string;
+  eventCount: number;
+  popular: boolean;
+  /** Antal kommande matcher (null = inte kontrollerat). */
+  matchCount: number | null;
+}
+
+export interface OddsetEvent {
+  id: number;
+  homeTeam: string;
+  awayTeam: string;
+  start: string;
+  league: string;
+  oddsHome: number | null;
+  oddsDraw: number | null;
+  oddsAway: number | null;
+}
+
+/** result = 1X2/dubbelchans, goals = målmarknader, dnb = pengarna tillbaka vid oavgjort, player = målskytt. */
+export type SelectionKind = 'result' | 'goals' | 'dnb' | 'player' | 'corners' | 'cards' | 'shots';
+
+export interface OddsetSelection {
+  id: string;
+  market: string;
+  label: string;
+  kind: SelectionKind;
+  odds: number;
+  /** Oddsets bedömning utan marginal. */
+  marketProbability: number;
+  /** Dixon-Coles på statistik (null utan statistik). */
+  modelProbability: number | null;
+  /** Vår bedömning (marknad + modell). För dnb: chansen att inte förlora insatsen. */
+  probability: number;
+  /** Förväntad avkastning per krona (0,05 = +5 %). */
+  ev: number;
+  /** Skarp marknad (Betfair-börsen/Pinnacle) utan marginal, när den finns. Då är probability samma. */
+  sharpProbability?: number | null;
+}
+
+export interface OddsetPick {
+  selection: OddsetSelection;
+  source: 'claude' | 'model';
+  probability: number;
+  ev: number;
+  confidence: 'high' | 'medium' | 'low';
+  reasoning: string;
+}
+
+export interface OddsetMatchAnalysis {
+  eventId: number;
+  homeTeam: string;
+  awayTeam: string;
+  start: string;
+  league: string;
+  lambdaHome: number;
+  lambdaAway: number;
+  modelLambdaHome: number | null;
+  modelLambdaAway: number | null;
+  dataSource: string | null;
+  candidates: OddsetSelection[];
+  scorers: OddsetSelection[];
+  pick: OddsetPick | null;
+  /** Varifrån de skarpa oddsen kom, t.ex. "Betfair-börsen". null = inga för matchen. */
+  sharpSource?: string | null;
+  sharpUpdated?: string | null;
+  /** Varför skarpa odds saknas för matchen. */
+  sharpNote?: string | null;
+}
+
+/** Ett valt spel på kupongen. */
+export interface CouponLeg {
+  eventId: number;
+  match: string;
+  selection: OddsetSelection;
+  probability: number;
+  ev: number;
+  fromClaude: boolean;
+}

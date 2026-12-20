@@ -58,6 +58,7 @@ public class AnalysisController : ControllerBase
             }
 
             var analyses = await _analysisService.AnalyzeDrawAsync(draw, stats);
+            Response.Headers["X-Claude-Status"] = _analysisService.ClaudeStatus;
             return Ok(analyses);
         }
         catch (TaskCanceledException)

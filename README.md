@@ -91,6 +91,30 @@ Frontend proxyas mot backend via `proxy.conf.json` – inga CORS-problem under u
 
 ---
 
+### Börsodds för plusspel i Oddset (valfritt)
+
+"Sök värde" i Oddset-fliken jämför Oddsets odds med Betfair-börsens och Pinnacles marginalfria pris via
+[The Odds API](https://the-odds-api.com) (gratisplan: 500 anrop i månaden, en liga kostar 2 och cachas 10 minuter).
+Lägg nyckeln i `backend/PoolSpel.Api/appsettings.Development.json` (committas aldrig):
+
+```json
+"OddsApi": { "ApiKey": "<din nyckel>" }
+```
+
+Utan nyckel fungerar appen som vanligt, men hittar i stort sett inga plusspel.
+
+### Testa modellen mot historiska odds
+
+```bash
+dotnet run --project backend/PoolSpel.Backtest -c Release
+```
+
+Hämtar två säsonger matcher och odds från football-data.co.uk (cachas i `backend/PoolSpel.Backtest/data/`),
+räknar varje match med bara data som fanns före matchdagen och jämför modellerna mot marknaden med log loss.
+Raden **Appen nu** är exakt det appen räknar. Lägg till varianter i `Predictors.cs`, och flytta in en variant
+i appen bara om den slår **Appen nu**. Resultatet sparas i `data/resultat-*.txt`. Tar ett par minuter och
+kostar inga Claude-krediter. Kör med `-c Release`, så krockar bygget inte med en server som är igång.
+
 ## API-endpoints
 
 | Metod | Endpoint                      | Beskrivning                              |

@@ -208,8 +208,45 @@
 
               @if (expanded.has(system.id)) {
                 <div class="sys-body">
-                  <p class="hint" style="margin:0 0 10px">Sparat {{ system.createdAt | date:'d MMM yyyy, HH:mm':'':'sv' }}</p>
+                  <p class="hint" style="margin:0 0 10px">
+                    Sparat {{ system.createdAt | date:'d MMM yyyy, HH:mm':'':'sv' }}
+                    @if (selectionSummary(system)) { · {{ selectionSummary(system) }} }
+                  </p>
+
+                  @if (system.selections.length > 0) {
+                    <div class="saved-coupon-head">
+                      <span class="eyebrow faint">Dina tecken</span>
+                      @if (hitCount(group.roundId, system) !== null) {
+                        <span class="hint">{{ hitCount(group.roundId, system) }} av {{ system.selections.length }} matcher täckta</span>
+                      }
+                    </div>
+                    <div class="coupon saved-coupon">
+                      @for (sel of system.selections; track sel.eventNumber) {
+                        <div class="coupon-row no-chev"
+                             [class.hit]="isHit(group.roundId, sel) === true"
+                             [class.miss]="isHit(group.roundId, sel) === false">
+                          <span class="match-num">{{ sel.eventNumber }}</span>
+                          <div class="teams">
+                            <span class="team">{{ sel.homeTeam }}</span>
+                            <span class="team away">{{ sel.awayTeam }}</span>
+                          </div>
+                          <div class="coupon-signs">
+                            @for (s of signOptions; track s) {
+                              <span class="cs" [class.on]="sel.selectedOutcomes.includes(s)"
+                                    [class.half]="sel.selectedOutcomes.length === 2"
+                                    [class.full]="sel.selectedOutcomes.length === 3"
+                                    [class.correct]="correctSign(group.roundId, sel.eventNumber) === s">{{ s }}</span>
+                            }
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  } @else {
+                    <p class="hint" style="margin:0 0 10px">Tecknen sparades inte för det här systemet.</p>
+                  }
+
                   @if (system.result) {
+                    <span class="eyebrow faint rows-title">Rader</span>
                     <div class="rows-table">
                       <div class="rt-head"><span>Rad</span><span>Tecken</span><span style="text-align:right">Rätt</span></div>
                       @for (row of system.result.rowResults; track row.rowIndex) {

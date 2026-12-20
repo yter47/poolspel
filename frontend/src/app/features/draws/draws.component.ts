@@ -37,6 +37,8 @@ export class DrawsComponent implements OnInit, OnDestroy {
   selectedGame: GameType = 'stryktipset';
   draw: Draw | null = null;
   loading = false;
+  /** Satt när Svenska Spel inte har någon öppen omgång för spelet. */
+  noDrawMessage: string | null = null;
   /** När appen senast fick svar från servern (som i sin tur cachar Svenska Spel i 5 min). */
   fetchedAt: Date | null = null;
 
@@ -81,6 +83,7 @@ export class DrawsComponent implements OnInit, OnDestroy {
       this.fetchedAt = null;
     }
 
+    this.noDrawMessage = null;
     this.drawService.getCurrentDraw(this.selectedGame).subscribe({
       next: (draw) => {
         this.draw = draw;
@@ -90,6 +93,12 @@ export class DrawsComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.loading = false;
+        if (err.status === 404) {
+          // Ingen omgång öppen just nu – normalt mellan omgångar, inget fel
+          this.draw = null;
+          this.noDrawMessage = typeof err.error === 'string' ? err.error : 'Ingen öppen omgång just nu – nästa öppnar snart.';
+          return;
+        }
         console.error('Fel vid hämtning av omgång:', err);
         this.snackBar.open(
           'Kunde inte hämta omgångsdata. Kontrollera att backend körs och försök igen.',

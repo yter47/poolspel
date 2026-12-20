@@ -48,6 +48,8 @@ export interface SystemOverview {
     createdAt: string;
   };
   result: SystemResult | null;
+  /** Tecknen per match som systemet sparades med. */
+  selections: MatchSelection[];
 }
 
 export interface OverviewStats {

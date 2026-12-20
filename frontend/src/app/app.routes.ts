@@ -27,6 +27,11 @@ export const routes: Routes = [
       import('./features/mina-system/mina-system.component').then(m => m.MinaSystemComponent),
   },
   {
+    path: 'oddset',
+    loadComponent: () =>
+      import('./features/oddset/oddset.component').then(m => m.OddsetComponent),
+  },
+  {
     path: '**',
     redirectTo: 'draws',
   },

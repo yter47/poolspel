@@ -264,7 +264,7 @@ code {
     bottom: 0;
     z-index: 60;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     height: calc(var(--tabbar-h) + var(--safe-bottom));
     padding: 6px 8px var(--safe-bottom);
     background: rgba(9, 13, 21, 0.86);
@@ -1582,3 +1582,257 @@ button.cs:not(.on):hover { color: var(--text); border-color: var(--border-strong
 .refresh-meta { color: var(--text-3); font-size: 0.82rem; }
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Sparade system: kupongen med valda tecken */
+.saved-coupon-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 4px 0 8px;
+  .hint { margin: 0; font-size: 0.8rem; }
+}
+.saved-coupon { margin-bottom: 14px; }
+.saved-coupon .coupon-row {
+  &.hit { border-color: rgba(46, 229, 157, 0.35); }
+  &.miss { border-color: rgba(255, 107, 107, 0.45); background: rgba(255, 107, 107, 0.05); }
+}
+/* Rätt tecken: ring runt rutan (röd om vi inte hade tecknet) */
+.saved-coupon .cs.correct { box-shadow: 0 0 0 2px var(--text); }
+.saved-coupon .cs.correct:not(.on) { color: var(--danger); box-shadow: 0 0 0 2px var(--danger); }
+.rows-title { display: block; margin: 0 0 8px; }
+
+// =====================================================================
+// Oddset
+// =====================================================================
+.league-chips {
+  margin-bottom: 14px;
+
+  .chip-btn { padding: 6px 11px; font-size: 0.82rem; }
+  .chip-btn.empty-league { opacity: 0.55; }
+}
+
+.odds-list { margin-top: 4px; }
+
+.odds-row {
+  appearance: none;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  grid-template-columns: 24px minmax(0, 1fr) 110px 190px;
+
+  .check { color: var(--text-3); font-size: 22px; width: 22px; height: 22px; }
+
+  &.selected {
+    border-color: var(--accent-line);
+    background: rgba(46, 229, 157, 0.06);
+    .check { color: var(--accent); }
+  }
+}
+
+.odds3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+
+  > span {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 6px 8px;
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.035);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.88rem;
+  }
+
+  small { color: var(--text-3); font-weight: 800; font-size: 0.72rem; }
+}
+
+.selected-strip {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  .chip-btn mat-icon { margin-right: -4px; }
+  .cta-row { margin-top: 0; display: flex; gap: 10px; align-items: center; }
+}
+
+.bet-types { display: flex; flex-direction: column; gap: 8px; }
+
+.bet-list { display: flex; flex-direction: column; gap: 10px; }
+
+.bet-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border);
+}
+
+.bet-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+
+  .teams { flex: 1; }
+  .team.away { font-size: 0.8rem; }
+}
+
+.icon-btn {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+
+  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+  &:hover { color: var(--text); border-color: var(--border-strong); }
+}
+
+.bet-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background:
+    linear-gradient(var(--surface-2), var(--surface-2)) padding-box,
+    linear-gradient(135deg, rgba(46, 229, 157, 0.55), rgba(139, 123, 255, 0.45)) border-box;
+  border: 1px solid transparent;
+
+  .bp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .bp-market { color: var(--text-3); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  .bp-label { font-weight: 700; font-size: 1.02rem; overflow-wrap: anywhere; }
+  .bp-odds {
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.alt-toggle { align-self: flex-start; }
+
+.alt-list { display: flex; flex-direction: column; gap: 4px; }
+
+.alt-legend,
+.alt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px 48px 62px;
+  gap: 8px;
+  align-items: center;
+}
+
+.alt-legend {
+  padding: 0 10px 2px;
+  color: var(--text-3);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+
+  span:not(:first-child) { text-align: right; }
+}
+
+.alt-row {
+  appearance: none;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+  text-align: left;
+  cursor: pointer;
+
+  .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .alt-name { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+  .alt-name small { color: var(--text-3); font-size: 0.7rem; }
+
+  &:hover { border-color: var(--border-strong); }
+  &.chosen { border-color: var(--accent-line); background: rgba(46, 229, 157, 0.07); }
+}
+
+.ai-mark { color: var(--violet-text); font-weight: 700; }
+
+.alt-section {
+  margin-top: 8px;
+  padding: 0 10px;
+  color: var(--text-3);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.size-chips { margin-bottom: 14px; }
+
+.stake-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  color: var(--text-2);
+  font-size: 0.88rem;
+
+  .field { width: 110px; }
+}
+
+.rows-toggle { margin-top: 12px; }
+
+.coupon-rows { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+
+.crow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  font-size: 0.84rem;
+
+  .crow-legs { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+  .crow-leg { display: flex; flex-direction: column; gap: 1px; }
+  .crow-leg small { font-size: 0.74rem; }
+  .crow-odds { display: flex; flex-direction: column; align-items: flex-end; font-weight: 700; }
+}
+
+@media (max-width: 767px) {
+  .odds-row {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    .odds3 { grid-column: 1 / -1; }
+  }
+
+  .selected-strip .cta-row .btn-cta { flex: 1; width: auto; }
+
+  .alt-legend,
+  .alt-row { grid-template-columns: minmax(0, 1fr) 42px 40px 56px; gap: 6px; }
+}
+
+/* Börsoddsens status i Plusspel-panelen */
+.sharp-status {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  mat-icon { font-size: 18px; width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--accent, currentColor); }
+}

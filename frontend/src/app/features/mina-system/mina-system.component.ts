@@ -8,6 +8,7 @@ import { SavedSystemService } from '../../core/services/saved-system.service';
 import { OutcomeService } from '../../core/services/outcome.service';
 import { SystemOverview, OverviewResponse, RowResult, AccuracyStats, SourceScore } from '../../core/models/saved-system.model';
 import { Outcome } from '../../core/models/outcome.model';
+import { MatchSelection } from '../../core/models/system.model';
 import { GameType } from '../../core/models/draw.model';
 import { GAME_OPTIONS, SegmentOption, SegmentedComponent } from '../../shared/segmented.component';
 
@@ -199,6 +200,40 @@ export class MinaSystemComponent implements OnInit {
     if (count >= 10) return 'result-good';
     if (count >= 8) return 'result-ok';
     return 'result-low';
+  }
+
+  readonly signOptions = ['1', 'X', '2'];
+
+  /** Rätt tecken för en match, om resultatet är hämtat ('?' räknas som okänt). */
+  correctSign(roundId: number, eventNumber: number): string | null {
+    const sign = this.outcomes[roundId]?.correctSigns[eventNumber - 1];
+    return sign && sign !== '?' ? sign : null;
+  }
+
+  /** true/false när resultatet är känt, annars null. */
+  isHit(roundId: number, sel: MatchSelection): boolean | null {
+    const sign = this.correctSign(roundId, sel.eventNumber);
+    return sign ? sel.selectedOutcomes.includes(sign) : null;
+  }
+
+  /** "2 hel · 4 halv · 7 spikar" */
+  selectionSummary(system: SystemOverview): string {
+    const sel = system.selections ?? [];
+    const full = sel.filter(m => m.selectedOutcomes.length === 3).length;
+    const half = sel.filter(m => m.selectedOutcomes.length === 2).length;
+    const single = sel.filter(m => m.selectedOutcomes.length === 1).length;
+    const parts: string[] = [];
+    if (full) parts.push(`${full} hel`);
+    if (half) parts.push(`${half} halv`);
+    if (single) parts.push(`${single} ${single === 1 ? 'spik' : 'spikar'}`);
+    return parts.join(' · ');
+  }
+
+  /** Antal matcher där vi hade rätt tecken; null tills alla resultat är kända. */
+  hitCount(roundId: number, system: SystemOverview): number | null {
+    const results = (system.selections ?? []).map(m => this.isHit(roundId, m));
+    if (results.length === 0 || results.some(r => r === null)) return null;
+    return results.filter(r => r).length;
   }
 
   isBestRow(row: RowResult, system: SystemOverview): boolean {

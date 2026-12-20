@@ -24,6 +24,7 @@ export class AppComponent {
     { path: '/analysis', icon: 'insights', label: 'Värdeanalys', short: 'Analys' },
     { path: '/system', icon: 'auto_awesome', label: 'System', short: 'System' },
     { path: '/mina-system', icon: 'bookmarks', label: 'Mina system', short: 'Mina' },
+    { path: '/oddset', icon: 'confirmation_number', label: 'Oddset', short: 'Oddset' },
   ];
 
   constructor() {

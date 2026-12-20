@@ -1,7 +1,7 @@
 namespace PoolSpel.Api.Models;
 
 /// <summary>
-/// Statistik hämtad från API-Football för en specifik match.
+/// Statistik för en specifik match (football-data.co.uk eller API-Football).
 /// </summary>
 public record MatchStats(
     string HomeTeam,
@@ -17,10 +17,25 @@ public record MatchStats(
     double AwayXgAgainst,
     int? HomeLeaguePosition,
     int? AwayLeaguePosition,
-    int HomeInjuries,
-    int AwayInjuries,
-    TeamStrengthInput? Strength = null   // Indata till Dixon-Coles-modellen (null = otillräcklig data)
+    int? HomeInjuries,         // null = okänt (källan saknar skadedata)
+    int? AwayInjuries,
+    TeamStrengthInput? Strength = null,  // Indata till Dixon-Coles-modellen (null = otillräcklig data)
+    MatchCounts? Counts = null,          // Förväntade hörnor, kort och skott på mål (null = saknas)
+    string? Source = null,               // Datakälla, t.ex. "football-data.co.uk"
+    DateTime? DataUntil = null           // Senaste matchen i underlaget
 );
+
+/// <summary>Förväntat antal för hemma- resp. bortalaget i den här matchen.</summary>
+public record CountExpectation(double Home, double Away)
+{
+    public double Total => Home + Away;
+}
+
+/// <summary>
+/// Förväntade hörnor, kort (gula + röda) och skott på mål, skattade ur lagens säsongssnitt
+/// relativt ligasnittet (anfall × motståndarens försvar, krympt mot 1).
+/// </summary>
+public record MatchCounts(CountExpectation? Corners, CountExpectation? Cards, CountExpectation? ShotsOnTarget);
 
 public record H2HResult(
     DateTime Date,

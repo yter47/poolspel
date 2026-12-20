@@ -111,8 +111,13 @@
   @if (!loading && !draw) {
     <section class="panel empty">
       <div class="empty-icon"><mat-icon>sports_soccer</mat-icon></div>
-      <h3>Ingen omgång hittades</h3>
-      <p>Kontrollera att backend körs på port 5000 och försök igen.</p>
+      @if (noDrawMessage) {
+        <h3>Ingen öppen omgång</h3>
+        <p>{{ noDrawMessage }} Odds och folkets fördelning visas så fort Svenska Spel öppnar den.</p>
+      } @else {
+        <h3>Ingen omgång hittades</h3>
+        <p>Kunde inte nå servern. Kontrollera att PoolSpel körs och försök igen.</p>
+      }
       <button class="btn btn-ghost btn-sm" (click)="loadDraw()"><mat-icon>refresh</mat-icon>Försök igen</button>
     </section>
   }

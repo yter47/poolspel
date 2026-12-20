@@ -1,3 +1,4 @@
+using Anthropic.Exceptions;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
 using PoolSpel.Api.HttpClients;
@@ -43,11 +44,14 @@ public class AnalysisService : IAnalysisService
         _cache = cache;
         _logger = logger;
 
-        _marketWeight = configuration.GetValue("Model:MarketWeight", 0.65);
-        _poissonWeight = configuration.GetValue("Model:PoissonWeight", 0.35);
+        _marketWeight = configuration.GetValue("Model:MarketWeight", 1.0);
+        _poissonWeight = configuration.GetValue("Model:PoissonWeight", 0.0);
         _maxAdjustmentPp = configuration.GetValue("Model:MaxClaudeAdjustmentPp", 5.0);
         _useClaude = configuration.GetValue("Model:UseClaude", true);
     }
+
+    /// <inheritdoc />
+    public string ClaudeStatus { get; private set; } = "off";
 
     /// <inheritdoc />
     public async Task<List<MatchAnalysis>> AnalyzeDrawAsync(Draw draw, List<MatchStats?> stats)
@@ -86,7 +90,9 @@ public class AnalysisService : IAnalysisService
 
         var sources = new List<(AnalysisProbability, double)>();
         if (market is not null) sources.Add((market, _marketWeight));
-        if (poisson is not null) sources.Add((poisson.Probability, _poissonWeight));
+        // Backtestet (PoolSpel.Backtest) gav bästa modellvikt 0 % när det finns odds. Utan odds är modellen
+        // ändå bättre än ingenting och får bestämma ensam.
+        if (poisson is not null) sources.Add((poisson.Probability, market is null ? 1.0 : _poissonWeight));
 
         // Utan odds och modell finns ingen egen information – utgå från folket (värde 1.0 överallt)
         var blend = sources.Count > 0 ? ProbabilityMath.LogPool(sources) : publicProb;
@@ -192,29 +198,57 @@ public class AnalysisService : IAnalysisService
     private async Task<Dictionary<int, ClaudeAdjustment>> GetClaudeAdjustmentsAsync(Draw draw, List<BaseAnalysis> bases)
     {
         if (!_useClaude || !_claude.IsConfigured || bases.Count == 0)
+        {
+            ClaudeStatus = "off";
             return [];
+        }
 
         int withStats = bases.Count(b => b.Stats is not null);
         var cacheKey = $"claude_adj_{draw.Game}_{draw.DrawNumber}_{withStats}";
         if (_cache.TryGetValue(cacheKey, out Dictionary<int, ClaudeAdjustment>? cached) && cached is not null)
+        {
+            ClaudeStatus = "ok";
             return cached;
+        }
 
         try
         {
             var json = await _claude.GetStructuredJsonAsync(SystemPrompt, BuildPrompt(bases), AdjustmentSchema);
-            if (json is null) return [];
+            if (json is null)
+            {
+                ClaudeStatus = "refused";
+                return [];
+            }
 
             var result = ParseAdjustments(json, bases.Select(b => b.Match.EventNumber).ToHashSet());
             _cache.Set(cacheKey, result, ClaudeCacheDuration);
+            ClaudeStatus = "ok";
             _logger.LogInformation("Claude justerade {Count} av {Total} matcher", result.Count(r => HasAdjustment(r.Value)), bases.Count);
             return result;
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Claude-justering misslyckades – fortsätter utan");
+            ClaudeStatus = ClassifyClaudeError(ex);
+            _logger.LogWarning(ex, "Claude-justering misslyckades ({Status}) – fortsätter utan", ClaudeStatus);
             return [];
         }
     }
+
+    /// <summary>
+    /// Slut på krediter ger enligt API-dokumentationen meddelandet "Your credit balance is too low…";
+    /// en egen utgiftsgräns ger en 400 och Anthropics månadstak en 429 med egen felkod.
+    /// Prompten är fast och fungerar annars, så en 400 här handlar i praktiken om saldo eller gräns.
+    /// </summary>
+    public static string ClassifyClaudeError(Exception ex) => ex switch
+    {
+        Anthropic.Models.AnthropicEnforcedSpendLimitReachedException => "no-credits",
+        AnthropicUnauthorizedException or AnthropicForbiddenException => "auth",
+        AnthropicApiException e when (int)e.StatusCode == 402 => "no-credits",
+        AnthropicBadRequestException e when
+            e.Message.Contains("credit", StringComparison.OrdinalIgnoreCase) ||
+            e.Message.Contains("limit", StringComparison.OrdinalIgnoreCase) => "no-credits",
+        _ => "error",
+    };
 
     private static bool HasAdjustment(ClaudeAdjustment a) =>
         Math.Abs(a.AdjustPp.Home) + Math.Abs(a.AdjustPp.Draw) + Math.Abs(a.AdjustPp.Away) > 0.01;
