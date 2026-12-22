@@ -28,6 +28,19 @@ public class NewsCheckTests
         Assert.Equal(2, result[1].EventId);
     }
 
+    [Fact]
+    public void Prompt_numbers_bets_the_same_way_as_parse_when_matches_are_interleaved()
+    {
+        // Listan är sorterad på värde, så två spel från samma match kan ha ett annat spel mellan sig
+        List<NewsCheckBet> bets =
+            [Bet(1, "a") with { Label = "första" }, Bet(2, "b") with { Label = "andra" }, Bet(1, "c") with { Label = "tredje" }];
+
+        var lines = NewsCheckService.ResearchPrompt(bets).Split('\n');
+
+        for (int i = 0; i < bets.Count; i++)
+            Assert.Contains(bets[i].Label, Assert.Single(lines, l => l.Contains($"Spel b{i + 1}:")));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("inte json")]

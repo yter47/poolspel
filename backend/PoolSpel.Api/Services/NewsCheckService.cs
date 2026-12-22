@@ -131,25 +131,24 @@ public class NewsCheckService(
         och adressen till den viktigaste källan (om någon).
         """;
 
-    private static string ResearchPrompt(List<NewsCheckBet> bets)
+    /// <summary>Spelen visas per match men numreras efter platsen i listan, precis som <see cref="Parse"/> läser svaret.</summary>
+    public static string ResearchPrompt(List<NewsCheckBet> bets)
     {
         var sv = CultureInfo.GetCultureInfo("sv-SE");
         var sb = new StringBuilder();
         sb.AppendLine(CultureInfo.InvariantCulture,
             $"Tid nu: {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC.");
         sb.AppendLine();
-        int i = 1;
-        foreach (var match in bets.GroupBy(b => b.EventId))
+        foreach (var match in bets.Select((bet, i) => (Bet: bet, Id: i + 1)).GroupBy(x => x.Bet.EventId))
         {
-            var first = match.First();
+            var first = match.First().Bet;
             sb.AppendLine(CultureInfo.InvariantCulture,
                 $"Match: {first.HomeTeam} – {first.AwayTeam} ({first.League}), avspark {first.Start:yyyy-MM-dd HH:mm} UTC");
-            foreach (var b in match)
+            foreach (var (b, id) in match)
             {
                 var sharp = b.SharpProbability is { } s ? $"börsens chans {s.ToString("P0", sv)}" : "inget börspris (bara modell)";
                 sb.AppendLine(CultureInfo.InvariantCulture,
-                    $"  Spel b{i}: {b.Market} – {b.Label}, Oddset-odds {b.Odds.ToString("0.00", sv)}, {sharp}, värde {b.Ev.ToString("+0.0%;-0.0%", sv)}");
-                i++;
+                    $"  Spel b{id}: {b.Market} – {b.Label}, Oddset-odds {b.Odds.ToString("0.00", sv)}, {sharp}, värde {b.Ev.ToString("+0.0%;-0.0%", sv)}");
             }
             sb.AppendLine();
         }
