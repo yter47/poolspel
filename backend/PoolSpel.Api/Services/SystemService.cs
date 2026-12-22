@@ -22,7 +22,7 @@ public class SystemService : ISystemService
 {
     private const double DefaultRisk = 0.7;
     private static readonly double[] AutoRiskCandidates = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
-    private const int AutoSimulations = 4000;
+    private const int AutoSimulations = 20000;
     private const int FinalSimulations = 20000;
     private const double MinShare = 0.005;
 

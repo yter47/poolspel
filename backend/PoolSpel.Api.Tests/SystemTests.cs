@@ -1,6 +1,7 @@
 using System.Numerics;
 using PoolSpel.Api.Models;
 using PoolSpel.Api.Services;
+using PoolSpel.Api.Utilities;
 
 namespace PoolSpel.Api.Tests;
 
@@ -140,6 +141,85 @@ public class SystemEvaluatorTests
         var m = _evaluator.Evaluate(matches, [4, 4, 4], pool, simulations: 20000);
 
         Assert.True(m.ExpectedRoi > 0, $"ROI var {m.ExpectedRoi}");
+    }
+}
+
+public class SystemReturnTests
+{
+    private readonly SystemEvaluator _evaluator = new();
+    private static readonly Dictionary<int, double> Shares = new() { [13] = 0.40, [12] = 0.15, [11] = 0.12, [10] = 0.25 };
+
+    // 13 matcher med varierande favoriter där folket överspelar favoriten; 96 rader
+    private static readonly List<MatchInput> Round = Enumerable.Range(0, 13)
+        .Select(i => (Fav: 0.40 + 0.025 * i, Draw: 0.28 - 0.008 * i))
+        .Select(x => new MatchInput(
+            [x.Fav, x.Draw, 1 - x.Fav - x.Draw],
+            [x.Fav + 0.08, x.Draw - 0.04, 1 - x.Fav - x.Draw - 0.04]))
+        .ToList();
+    private static readonly int[] Masks = [7, 3, 5, 3, 5, 3, 1, 1, 1, 1, 1, 2, 1];
+
+    private static PoolContext Pool(double turnover, double minPayout = 0) => new(turnover, 1, 0.65, 0, Shares, minPayout);
+
+    [Fact]
+    public void Expected_return_is_stable_between_seeds()
+    {
+        var roi = Enumerable.Range(1, 10)
+            .Select(seed => _evaluator.Evaluate(Round, Masks, Pool(10_000_000), 20000, seed).ExpectedRoi!.Value)
+            .ToList();
+        Assert.True(roi.Max() - roi.Min() < 0.10, $"ROI varierade {roi.Min():P1} till {roi.Max():P1}");
+    }
+
+    [Fact]
+    public void Simulated_return_matches_exact_enumeration()
+    {
+        // 6 matcher ger 729 utfall, så förväntad utdelning kan räknas exakt
+        var matches = Round.Take(6).ToList();
+        int[] masks = [7, 3, 5, 1, 1, 2];
+        var shares = new Dictionary<int, double> { [6] = 0.40, [5] = 0.15, [4] = 0.12, [3] = 0.25 };
+        var pool = new PoolContext(20_000, 1, 0.65, 5_000, shares, MinPayoutSek: 3);
+
+        double exact = 0;
+        for (int code = 0; code < 729; code++)
+        {
+            var outcome = Enumerable.Range(0, 6).Select(i => code / (int)Math.Pow(3, i) % 3).ToArray();
+            double p = outcome.Select((o, i) => matches[i].P[o]).Aggregate(1.0, (x, y) => x * y);
+            var publicDist = ProbabilityMath.PoissonBinomial(outcome.Select((o, i) => matches[i].S[o]).ToArray());
+
+            // Räkna våra rader per antal rätt genom att lista dem
+            var rows = new List<int> { 0 };
+            for (int i = 0; i < 6; i++)
+                rows = rows.SelectMany(c => Enumerable.Range(0, 3)
+                    .Where(o => (masks[i] & (1 << o)) != 0)
+                    .Select(o => c + (o == outcome[i] ? 1 : 0))).ToList();
+
+            foreach (var (k, share) in shares)
+            {
+                int w = rows.Count(c => c == k);
+                double perRow = (20_000 * 0.65 * share + (k == 6 ? 5_000 : 0))
+                    * ProbabilityMath.ExpectedShare(w, 20_000 * publicDist[k]);
+                if (perRow >= 3) exact += p * w * perRow;
+            }
+        }
+
+        var simulated = _evaluator.Evaluate(matches, masks, pool, 200_000).ExpectedReturnSek!.Value;
+        Assert.InRange(simulated / exact, 0.98, 1.02);
+    }
+
+    [Fact]
+    public void Divisions_below_minimum_payout_pay_nothing()
+    {
+        var without = _evaluator.Evaluate(Round, Masks, Pool(10_000_000)).ExpectedReturnByDivision!;
+        var with = _evaluator.Evaluate(Round, Masks, Pool(10_000_000, 15)).ExpectedReturnByDivision!;
+
+        Assert.True(with["10"] < without["10"], $"10 rätt: {with["10"]} mot {without["10"]}");
+        Assert.Equal(without["13"], with["13"]);
+    }
+
+    [Fact]
+    public void Fully_covered_system_never_samples_misses()
+    {
+        var m = _evaluator.Evaluate(Round, Enumerable.Repeat(7, 13).ToArray(), Pool(10_000_000), 200);
+        Assert.True(double.IsFinite(m.ExpectedReturnSek!.Value) && m.ExpectedReturnSek > 0);
     }
 }
 

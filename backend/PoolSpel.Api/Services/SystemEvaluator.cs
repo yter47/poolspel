@@ -9,14 +9,15 @@ public record MatchInput(double[] P, double[] S);
 
 /// <summary>
 /// Omgångens pott. Divisionsandelarna gäller vinstmedlen (omsättning × återbetalning),
-/// nyckel = antal rätt.
+/// nyckel = antal rätt. Ger en vinstgrupp mindre än MinPayoutSek per rad betalas den inte ut.
 /// </summary>
 public record PoolContext(
     double Turnover,
     double RowPrice,
     double ReturnRate,
     double JackpotAmount,
-    IReadOnlyDictionary<int, double> DivisionShares);
+    IReadOnlyDictionary<int, double> DivisionShares,
+    double MinPayoutSek = 0);
 
 public interface ISystemEvaluator
 {
@@ -38,7 +39,12 @@ public interface ISystemEvaluator
 /// Förväntad utdelning per simulerat utfall:
 ///   - våra rader med exakt k rätt = koefficienten för xᵏ i Π (hᵢ·x + (|Sᵢ| − hᵢ))
 ///   - folkets rader med exakt k rätt ~ N · PoissonBinomial(sᵢ,utfall)[k],  N = omsättning / radpris
-///   - utdelning per vinnande rad = pott_k · E[1 / (w + K)],  K ~ Poisson(λ)
+///   - utdelning per vinnande rad = pott_k · E[1 / (w + K)],  K ~ Poisson(λ), eller 0 under minimiutdelningen
+///
+/// Simuleringen är stratifierad efter antal missar (matcher där rätt tecken inte är med i systemet).
+/// 13 rätt är så sällsynt att raka dragningar nästan bara mäter slumpen. Därför dras lika många utfall
+/// för varje antal missar som kan ge vinst, och varje grupp viktas med sin exakta sannolikhet.
+///
 /// Att andra vinnare modelleras som Poisson gör att extrema skrällrader inte övervärderas
 /// (en ensam vinnare får hela potten, inte "oändligt" mycket).
 /// </summary>
@@ -104,67 +110,110 @@ public class SystemEvaluator : ISystemEvaluator
         var divisions = pool.DivisionShares
             .Where(kv => kv.Key >= 0 && kv.Key <= n && kv.Value > 0)
             .ToDictionary(kv => kv.Key, kv => prizeMoney * kv.Value + (kv.Key == n ? pool.JackpotAmount : 0));
+        var byDivision = divisions.Keys.ToDictionary(k => k, _ => 0.0);
+        if (divisions.Count == 0) return (0, byDivision);
 
         var sizes = masks.Select(m => BitOperations.PopCount((uint)m)).ToArray();
+        var coverage = matches.Select((m, i) => Covered(m.P, masks[i])).ToArray();
+
+        // Fler missar än så här kan inte ge vinst
+        int maxMisses = n - divisions.Keys.Min();
+        var missProb = MissProbabilities(coverage, maxMisses);
+        var strata = Enumerable.Range(0, maxMisses + 1).Where(j => missProb[0, j] > 0).ToList();
+        if (strata.Count == 0) return (0, byDivision);
+        int perStratum = Math.Max(1, simulations / strata.Count);
+
         var publicHit = new double[n];
         var ours = new double[n + 1];
         var next = new double[n + 1];
 
-        double total = 0;
-        var byDivision = divisions.Keys.ToDictionary(k => k, _ => 0.0);
-
-        for (int sim = 0; sim < simulations; sim++)
+        foreach (int misses in strata)
         {
-            Array.Clear(ours);
-            ours[0] = 1;
+            double weight = missProb[0, misses] / perStratum;
 
-            for (int i = 0; i < n; i++)
+            for (int sim = 0; sim < perStratum; sim++)
             {
-                int outcome = Sample(matches[i].P, rng.NextDouble());
-                int hit = (masks[i] & (1 << outcome)) != 0 ? 1 : 0;
-                int miss = sizes[i] - hit;
-                publicHit[i] = matches[i].S[outcome];
+                Array.Clear(ours);
+                ours[0] = 1;
+                int left = misses;
 
-                Array.Clear(next);
-                for (int k = 0; k <= i; k++)
+                for (int i = 0; i < n; i++)
                 {
-                    if (ours[k] == 0) continue;
-                    next[k] += ours[k] * miss;
-                    if (hit == 1) next[k + 1] += ours[k];
+                    // P(miss i den här matchen | exakt "left" missar i matcherna som är kvar)
+                    bool miss = left > 0 &&
+                        rng.NextDouble() < (1 - coverage[i]) * missProb[i + 1, left - 1] / missProb[i, left];
+                    if (miss) left--;
+
+                    publicHit[i] = matches[i].S[Sample(matches[i].P, miss ? ~masks[i] & 7 : masks[i], rng.NextDouble())];
+
+                    int hit = miss ? 0 : 1;
+                    Array.Clear(next);
+                    for (int k = 0; k <= i; k++)
+                    {
+                        if (ours[k] == 0) continue;
+                        next[k] += ours[k] * (sizes[i] - hit);
+                        next[k + 1] += ours[k] * hit;
+                    }
+                    (ours, next) = (next, ours);
                 }
-                (ours, next) = (next, ours);
-            }
 
-            var publicDist = ProbabilityMath.PoissonBinomial(publicHit);
+                var publicDist = ProbabilityMath.PoissonBinomial(publicHit);
 
-            foreach (var (k, potSize) in divisions)
-            {
-                int w = (int)Math.Round(ours[k]);
-                if (w <= 0) continue;
+                foreach (var (k, potSize) in divisions)
+                {
+                    int w = (int)Math.Round(ours[k]);
+                    if (w <= 0) continue;
 
-                double lambda = publicRows * publicDist[k];
-                double payout = w * potSize * ProbabilityMath.ExpectedShare(w, lambda);
-                total += payout;
-                byDivision[k] += payout;
+                    double perRow = potSize * ProbabilityMath.ExpectedShare(w, publicRows * publicDist[k]);
+                    if (perRow >= pool.MinPayoutSek)
+                        byDivision[k] += weight * w * perRow;
+                }
             }
         }
 
-        foreach (var k in byDivision.Keys.ToList())
-            byDivision[k] /= simulations;
-
-        return (total / simulations, byDivision);
+        return (byDivision.Values.Sum(), byDivision);
     }
 
-    private static int Sample(double[] p, double u)
+    /// <summary>result[i, j] = P(exakt j missar i matcherna i..n−1), för j = 0..maxMisses.</summary>
+    private static double[,] MissProbabilities(double[] coverage, int maxMisses)
     {
-        if (u < p[0]) return 0;
-        if (u < p[0] + p[1]) return 1;
-        return 2;
+        int n = coverage.Length;
+        var result = new double[n + 1, maxMisses + 1];
+        result[n, 0] = 1;
+        for (int i = n - 1; i >= 0; i--)
+        {
+            // Avrundning kan annars ge en försumbar men positiv chans att missa en helgardering
+            double miss = 1 - coverage[i] < 1e-12 ? 0 : 1 - coverage[i];
+            for (int j = 0; j <= maxMisses; j++)
+                result[i, j] = coverage[i] * result[i + 1, j] + (j > 0 ? miss * result[i + 1, j - 1] : 0);
+        }
+        return result;
+    }
+
+    /// <summary>Drar ett tecken bland dem i masken, i proportion till sannolikheterna.</summary>
+    private static int Sample(double[] p, int mask, double u)
+    {
+        u *= Covered(p, mask);
+        int last = 0;
+        for (int o = 0; o < 3; o++)
+        {
+            if ((mask & (1 << o)) == 0) continue;
+            last = o;
+            if (u < p[o]) break;
+            u -= p[o];
+        }
+        return last;
     }
 
     // -------------------------------------------------------------------------
     // Konfiguration
     // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Vinstgrupper under en gräns betalas inte ut. I 19 avgjorda omgångar hösten 2026 var högsta
+    /// nollade belopp 13,38 kr och lägsta utbetalda 17,37 kr, så 15 kr är en uppskattning.
+    /// </summary>
+    private const double DefaultMinPayoutSek = 15;
 
     /// <summary>
     /// Bygger potten för en omgång. Andelar enligt Svenska Spels spelregler
@@ -196,6 +245,7 @@ public class SystemEvaluator : ISystemEvaluator
             RowPrice: (double)draw.RowPrice,
             ReturnRate: section.GetValue("ReturnRate", 0.65),
             JackpotAmount: (double)draw.JackpotAmount,
-            DivisionShares: divisions);
+            DivisionShares: divisions,
+            MinPayoutSek: section.GetValue("MinPayoutSek", DefaultMinPayoutSek));
     }
 }
