@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace PoolSpel.Api.Models;
 
 // DTOs for rounds
@@ -7,6 +9,7 @@ public record UpsertRoundRequest(string DrawNumber, string GameType, DateTime? R
 // DTOs for saved systems
 public record SaveSystemRequest(int RoundId, string Name, int TotalRows, decimal CostSek, List<MatchSelection> Selections, string? AnalysisJson = null);
 public record SavedSystemDto(int Id, int RoundId, string Name, int TotalRows, decimal CostSek, DateTime CreatedAt, SystemResultDto? Result);
+public record SetPlayedRequest([property: JsonRequired] bool Played);
 
 // DTOs for outcomes
 public record OutcomeDto(int Id, int RoundId, List<string> CorrectSigns, List<PrizeDivisionDto> PrizeDistribution, DateTime FetchedAt);
@@ -18,10 +21,16 @@ public record SystemResultDto(int Id, int CorrectCount, int BestRowIndex, List<R
 public record RowResultDto(int RowIndex, List<string> Outcomes, int CorrectCount);
 
 // DTOs for overview
+// PayoutSek/NetSek är null när utdelningen är okänd; 0 är en verklig förlust
 public record SystemOverviewDto(
     int Id, string Name, int TotalRows, decimal CostSek, DateTime CreatedAt,
-    RoundDto Round, SystemResultDto? Result, List<MatchSelection> Selections);
-public record OverviewStatsDto(int BestCorrectCount, double AverageCorrectCount, decimal TotalSpentSek, int TotalSystems);
+    RoundDto Round, SystemResultDto? Result, List<MatchSelection> Selections,
+    bool IsPlayed, decimal? PayoutSek, decimal? NetSek);
+// Settled* och PayoutSek/NetSek gäller spelade system med känd utdelning
+public record OverviewStatsDto(
+    int BestCorrectCount, double AverageCorrectCount, decimal TotalSpentSek, int TotalSystems,
+    int PlayedSystems, int SettledPlayedSystems, decimal PlayedCostSek,
+    decimal SettledCostSek, decimal PayoutSek, decimal NetSek);
 public record OverviewResponseDto(List<SystemOverviewDto> Systems, OverviewStatsDto Stats);
 
 // Manual match overrides — user picks exact outcomes for a match

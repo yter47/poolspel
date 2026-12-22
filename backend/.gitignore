@@ -8,4 +8,4 @@ obj/
 PoolSpel.Api/appsettings.Development.json
 
 # Loggar från appen (nyhetskoll m.m.)
-PoolSpel.Api/data/
+PoolSpel.Api/data/*.jsonl

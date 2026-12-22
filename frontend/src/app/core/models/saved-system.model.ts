@@ -50,6 +50,12 @@ export interface SystemOverview {
   result: SystemResult | null;
   /** Tecknen per match som systemet sparades med. */
   selections: MatchSelection[];
+  /** Användaren har markerat att systemet lämnades in. */
+  isPlayed: boolean;
+  /** Utdelning i kronor. null = inte avgjort eller okända belopp, 0 = ingen utdelning. */
+  payoutSek: number | null;
+  /** Utdelning minus insats. null när utdelningen är okänd. */
+  netSek: number | null;
 }
 
 export interface OverviewStats {
@@ -57,6 +63,16 @@ export interface OverviewStats {
   averageCorrectCount: number;
   totalSpentSek: number;
   totalSystems: number;
+  playedSystems: number;
+  /** Spelade system med känd utdelning. */
+  settledPlayedSystems: number;
+  /** Insats för alla spelade system, även oavgjorda. */
+  playedCostSek: number;
+  /** Insats för spelade system med känd utdelning. */
+  settledCostSek: number;
+  payoutSek: number;
+  /** payoutSek − settledCostSek */
+  netSek: number;
 }
 
 export interface OverviewResponse {

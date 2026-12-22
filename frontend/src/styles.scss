@@ -1428,6 +1428,49 @@ button.cs:not(.on):hover { color: var(--text); border-color: var(--border-strong
 
 .sys-body { padding: 0 14px 14px; }
 
+// Spelad-knapp och utfall i kronor
+.sys-money {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px 12px;
+
+  .chip-btn { min-height: 44px; flex-shrink: 0; }
+  .chip-btn[aria-busy='true'] { opacity: 0.6; cursor: progress; }
+}
+
+.sys-net {
+  margin: 0;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 0.85rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+
+  strong { font-size: 1rem; font-weight: 800; color: var(--text); }
+  strong.pos { color: var(--accent); }
+  strong.neg { color: var(--danger); }
+  small { display: block; margin-top: 1px; font-size: 0.75rem; }
+
+  &.whatif { font-style: italic; }
+}
+
+.facit-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  max-width: 72ch;
+  color: var(--text-2);
+  font-size: 0.85rem;
+  line-height: 1.5;
+
+  mat-icon { font-size: 18px; width: 18px; height: 18px; margin-top: 1px; flex-shrink: 0; }
+  &.warn { color: var(--warn); }
+}
+.panel-head + .facit-note { display: block; margin-top: 0; }
+
 .result-excellent { color: $dark-text; background: var(--accent); }
 .result-good { color: var(--accent); background: var(--accent-soft); }
 .result-ok { color: var(--warn); background: rgba(255, 181, 71, 0.12); }

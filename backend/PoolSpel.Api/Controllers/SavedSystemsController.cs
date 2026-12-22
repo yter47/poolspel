@@ -46,6 +46,14 @@ public class SavedSystemsController(ISavedSystemService savedSystemService) : Co
         return system is null ? NotFound() : Ok(system);
     }
 
+    /// <summary>Markerar om systemet faktiskt spelades.</summary>
+    [HttpPatch("{id:int}/played")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SetPlayed(int id, [FromBody] SetPlayedRequest request) =>
+        await savedSystemService.SetPlayedAsync(id, request.Played) ? NoContent() : NotFound();
+
     [HttpGet("overview")]
     [ProducesResponseType(typeof(OverviewResponseDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetOverview([FromQuery] string? game)

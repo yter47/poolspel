@@ -36,6 +36,7 @@ public class SavedSystemService(PoolSpelDbContext db, IConfiguration configurati
     {
         var query = db.Systems
             .Include(s => s.Round)
+            .ThenInclude(r => r.Outcome)
             .Include(s => s.SystemResult)
             .AsQueryable();
 
@@ -54,23 +55,20 @@ public class SavedSystemService(PoolSpelDbContext db, IConfiguration configurati
         return system is null ? null : ToDto(system);
     }
 
+    public async Task<bool> SetPlayedAsync(int id, bool played)
+    {
+        var system = await db.Systems.FindAsync(id);
+        if (system is null) return false;
+
+        system.IsPlayed = played;
+        await db.SaveChangesAsync();
+        return true;
+    }
+
     public async Task<OverviewResponseDto> GetOverviewAsync(string? gameType = null)
     {
         var systems = await GetSystemsAsync(gameType);
-
-        var resultsWithData = systems
-            .Where(s => s.Result is not null)
-            .Select(s => s.Result!)
-            .ToList();
-
-        var stats = new OverviewStatsDto(
-            BestCorrectCount: resultsWithData.Any() ? resultsWithData.Max(r => r.CorrectCount) : 0,
-            AverageCorrectCount: resultsWithData.Any() ? resultsWithData.Average(r => r.CorrectCount) : 0,
-            TotalSpentSek: systems.Sum(s => s.CostSek),
-            TotalSystems: systems.Count
-        );
-
-        return new OverviewResponseDto(systems, stats);
+        return new OverviewResponseDto(systems, PayoutCalculator.Stats(systems));
     }
 
     public async Task<AccuracyStatsDto> GetAccuracyStatsAsync(string? gameType = null)
@@ -135,10 +133,21 @@ public class SavedSystemService(PoolSpelDbContext db, IConfiguration configurati
         var status = s.Round.RoundDate.HasValue && s.Round.RoundDate < DateTime.UtcNow
             ? "closed"
             : s.Round.Status;
+        var result = ToResultDto(s.SystemResult);
+        var payout = ReadPayout(s.Round.Outcome, result);
         return new(s.Id, s.Name, s.TotalRows, s.CostSek, s.CreatedAt,
             new RoundDto(s.Round.Id, s.Round.DrawNumber, s.Round.GameType, s.Round.RoundDate, status, s.Round.CreatedAt),
-            ToResultDto(s.SystemResult),
-            ReadSelections(s.SelectionsJson));
+            result,
+            ReadSelections(s.SelectionsJson),
+            s.IsPlayed, payout, payout - s.CostSek);
+    }
+
+    private static decimal? ReadPayout(OutcomeEntity? outcome, SystemResultDto? result)
+    {
+        if (outcome is null || result is null) return null;
+        var signs = JsonSerializer.Deserialize<List<string>>(outcome.CorrectSignsJson, JsonOpts) ?? [];
+        var prizes = JsonSerializer.Deserialize<List<PrizeDivisionDto>>(outcome.PrizeDistributionJson, JsonOpts) ?? [];
+        return PayoutCalculator.Payout(signs, prizes, result.RowResults);
     }
 
     /// <summary>Tecknen per match som systemet sparades med (tom lista om JSON saknas eller är trasig).</summary>

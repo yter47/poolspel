@@ -16,6 +16,10 @@ export class SavedSystemService {
     return this.http.get<OverviewResponse>('/api/saved-systems/overview', { params });
   }
 
+  setPlayed(id: number, played: boolean): Observable<void> {
+    return this.http.patch<void>(`/api/saved-systems/${id}/played`, { played });
+  }
+
   getAccuracy(game?: string): Observable<AccuracyStats> {
     const params: Record<string, string> = game ? { game } : {};
     return this.http.get<AccuracyStats>('/api/saved-systems/accuracy', { params });

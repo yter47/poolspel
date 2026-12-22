@@ -9,6 +9,81 @@
                    (valueChange)="onGameFilter($any($event))" ariaLabel="Filtrera spel" />
   </section>
 
+  <!-- Facit i kronor: bara system som är markerade som spelade -->
+  @if (overview && overview.systems.length > 0) {
+    @if (overview.stats; as stats) {
+      <section class="panel" aria-labelledby="facit-title">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title" id="facit-title">Facit i kronor</h2>
+            @if (stats.settledPlayedSystems > 0) {
+              <p class="panel-sub">
+                {{ stats.settledPlayedSystems }} {{ stats.settledPlayedSystems === 1 ? 'spelat och avgjort system' : 'spelade och avgjorda system' }}, {{ overviewGameLabel }}
+              </p>
+            }
+          </div>
+        </div>
+
+        @if (stats.playedSystems === 0) {
+          <p class="facit-note">
+            Inget system är markerat som spelat. Tryck på <strong>Spelad</strong> vid de system du har lämnat in,
+            så visas insats, utdelning och netto här. Övriga sparade system räknas inte med.
+          </p>
+        } @else {
+          @if (stats.settledPlayedSystems > 0) {
+            <div class="kpis">
+              <div class="kpi hl wide">
+                <span class="kpi-label">Netto</span>
+                <span class="kpi-value lg" [class.pos]="stats.netSek > 0" [class.neg]="stats.netSek < 0">{{ signedSek(stats.netSek) }}</span>
+                <span class="kpi-sub">
+                  @if (stats.netSek < 0) { Förlust: spelandet har kostat mer än det gett }
+                  @else if (stats.netSek > 0) { Vinst: spelandet har gett mer än det kostat }
+                  @else { Utdelningen är lika stor som insatsen }
+                </span>
+              </div>
+              <div class="kpi">
+                <span class="kpi-label">Insats</span>
+                <span class="kpi-value">{{ sek(stats.settledCostSek) }}</span>
+              </div>
+              <div class="kpi">
+                <span class="kpi-label">Utdelning</span>
+                <span class="kpi-value">{{ sek(stats.payoutSek) }}</span>
+              </div>
+            </div>
+          } @else {
+            <p class="facit-note">Det finns inget netto att visa ännu, eftersom utdelningen inte är känd för något spelat system.</p>
+          }
+
+          @if (leftOut(overview.systems); as out) {
+            @if (out.unsettled.length > 0) {
+              <p class="facit-note">
+                <mat-icon aria-hidden="true">schedule</mat-icon>
+                <span>{{ out.unsettled.length }} {{ out.unsettled.length === 1 ? 'spelat system är inte avgjort' : 'spelade system är inte avgjorda' }}
+                ännu (insats {{ sek(costOf(out.unsettled)) }}) och räknas inte med.</span>
+              </p>
+            }
+            @if (out.noResult.length > 0) {
+              <p class="facit-note warn">
+                <mat-icon aria-hidden="true">help_outline</mat-icon>
+                <span>{{ out.noResult.length }} {{ out.noResult.length === 1 ? 'spelat system' : 'spelade system' }}
+                (insats {{ sek(costOf(out.noResult)) }}) räknas inte med, eftersom
+                {{ out.noResult.length === 1 ? 'det inte är rättat' : 'de inte är rättade' }}. Tryck på "Hämta resultat" vid omgången.</span>
+              </p>
+            }
+            @if (out.unknown.length > 0) {
+              <p class="facit-note warn">
+                <mat-icon aria-hidden="true">help_outline</mat-icon>
+                <span>{{ out.unknown.length }} {{ out.unknown.length === 1 ? 'spelat system' : 'spelade system' }}
+                (insats {{ sek(costOf(out.unknown)) }}) räknas inte med, eftersom utdelningsbeloppen saknas.
+                Tryck på "Hämta resultat" vid omgången igen.</span>
+              </p>
+            }
+          }
+        }
+      </section>
+    }
+  }
+
   @if (overview?.stats; as stats) {
     <div class="kpis">
       <div class="kpi hl">
@@ -20,12 +95,12 @@
         <span class="kpi-value lg">{{ stats.averageCorrectCount | number:'1.1-1':'sv' }}</span>
       </div>
       <div class="kpi">
-        <span class="kpi-label">Spenderat</span>
-        <span class="kpi-value">{{ stats.totalSpentSek | currency:'SEK':'symbol':'1.0-0':'sv' }}</span>
+        <span class="kpi-label">Sparade system</span>
+        <span class="kpi-value">{{ stats.totalSystems }}</span>
       </div>
       <div class="kpi">
-        <span class="kpi-label">System</span>
-        <span class="kpi-value">{{ stats.totalSystems }}</span>
+        <span class="kpi-label">Varav spelade</span>
+        <span class="kpi-value">{{ stats.playedSystems }}</span>
       </div>
     </div>
   }
@@ -151,10 +226,10 @@
               </span>
             </h2>
             @if (group.roundDate) {
-              <p class="panel-sub">Stängde {{ group.roundDate | date:'d MMM yyyy, HH:mm':'':'sv' }}</p>
+              <p class="panel-sub">{{ hasPassed(group.roundDate) ? 'Stängde' : 'Stänger' }} {{ group.roundDate | date:'d MMM yyyy, HH:mm':'':'sv' }}</p>
             }
           </div>
-          @if (group.status === 'closed') {
+          @if (group.status === 'closed' || hasUnknownPayout(group.systems)) {
             <button class="btn btn-ghost btn-sm" [disabled]="fetchingRoundId === group.roundId" (click)="fetchOutcome(group.roundId)">
               <mat-icon>{{ fetchingRoundId === group.roundId ? 'hourglass_top' : 'download' }}</mat-icon>
               {{ fetchingRoundId === group.roundId ? 'Hämtar…' : 'Hämta resultat' }}
@@ -205,6 +280,41 @@
                 }
                 <mat-icon>{{ expanded.has(system.id) ? 'expand_less' : 'expand_more' }}</mat-icon>
               </button>
+
+              <div class="sys-money">
+                <button type="button" class="chip-btn" [class.active]="isPlayed(system)"
+                        [attr.aria-pressed]="isPlayed(system)" [attr.aria-label]="'Spelad: ' + system.name"
+                        [attr.aria-busy]="isSavingPlayed(system)" (click)="togglePlayed(system)">
+                  <mat-icon aria-hidden="true">{{ isPlayed(system) ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                  Spelad
+                </button>
+                @if (system.payoutSek !== null && system.netSek !== null) {
+                  @if (isPlayed(system)) {
+                    <p class="sys-net">
+                      <strong [class.pos]="system.netSek > 0" [class.neg]="system.netSek < 0">{{ signedSek(system.netSek) }}</strong>
+                      {{ netWord(system.netSek) }}
+                      <small>Utdelning {{ sek(system.payoutSek) }}</small>
+                    </p>
+                  } @else {
+                    <p class="sys-net whatif">
+                      Ej spelat. Hade gett {{ sek(system.payoutSek) }}
+                      <small>Netto hade blivit {{ signedSek(system.netSek) }}</small>
+                    </p>
+                  }
+                } @else if (system.result) {
+                  <p class="sys-net">
+                    Utdelning okänd
+                    <small>{{ hasAllAmounts(group.roundId) ? 'Ingen vinnare i vinstgruppen, så belopp saknas' : 'Tryck på "Hämta resultat" igen' }}</small>
+                  </p>
+                } @else if (group.status === 'closed') {
+                  <p class="sys-net">
+                    Inte rättat
+                    <small>{{ hasMissingSigns(group.roundId) ? 'Fyll i de tecken som saknas' : 'Tryck på "Hämta resultat"' }}</small>
+                  </p>
+                } @else {
+                  <p class="sys-net">Inte avgjort ännu</p>
+                }
+              </div>
 
               @if (expanded.has(system.id)) {
                 <div class="sys-body">

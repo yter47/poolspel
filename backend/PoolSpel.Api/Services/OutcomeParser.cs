@@ -39,15 +39,33 @@ public static class OutcomeParser
             .Select((s, i) => s == Missing && fetched.Count == saved.Count ? saved[i] : s)
             .ToList();
 
-    /// <summary>Utdelning per vinstgrupp ur det officiella resultatet.</summary>
+    /// <summary>
+    /// Behåller tidigare sparade belopp för vinstgrupper där källan saknar belopp.
+    /// Källans belopp vinner alltid när det finns.
+    /// </summary>
+    public static List<PrizeDivisionDto> KeepKnownPrizes(
+        IReadOnlyList<PrizeDivisionDto> fetched, IReadOnlyList<PrizeDivisionDto> saved) =>
+        fetched
+            .Concat(saved.Where(s => fetched.All(f => f.Name != s.Name)))
+            .OrderByDescending(p => p.Name, StringComparer.Ordinal)   // "13 rätt" först
+            .ToList();
+
+    /// <summary>
+    /// Utdelning per vinstgrupp ur det officiella resultatet. En grupp vars belopp saknas eller inte
+    /// går att tolka utelämnas, så att okänt belopp inte ser ut som 0 kr.
+    /// </summary>
     public static List<PrizeDivisionDto> Prizes(JsonNode result) =>
         (result["distribution"] as JsonArray ?? [])
-            .Where(d => d is not null)
-            .Select(d => new PrizeDivisionDto(
-                Text(d!["name"]) ?? "",
-                int.TryParse(Text(d["winners"]), NumberStyles.Integer, CultureInfo.InvariantCulture, out var w) ? w : 0,
-                decimal.TryParse(Text(d["amount"]), NumberStyles.Number, SwedishCulture, out var a) ? a : 0m))
+            .Select(PrizeDivision)
+            .OfType<PrizeDivisionDto>()
             .ToList();
+
+    private static PrizeDivisionDto? PrizeDivision(JsonNode? division)
+    {
+        if (!decimal.TryParse(Text(division?["amount"]), NumberStyles.Number, SwedishCulture, out var amount)) return null;
+        var winners = int.TryParse(Text(division?["winners"]), NumberStyles.Integer, CultureInfo.InvariantCulture, out var w) ? w : 0;
+        return new PrizeDivisionDto(Text(division?["name"]) ?? "", winners, amount);
+    }
 
     private static string? SignFromDrawEvent(JsonNode? ev)
     {

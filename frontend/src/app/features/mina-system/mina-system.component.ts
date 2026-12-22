@@ -1,5 +1,6 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { Subscription } from 'rxjs';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatIconModule } from '@angular/material/icon';
@@ -45,6 +46,19 @@ export class MinaSystemComponent implements OnInit {
   /** Utfällda system (id). */
   expanded = new Set<number>();
 
+  /** Spelad-markeringar som håller på att sparas: system-id → nytt värde. */
+  private pendingPlayed = new Map<number, boolean>();
+  private overviewRequest?: Subscription;
+  /** Spelet som den visade översikten gäller (filtret kan ha hunnit ändras). */
+  private overviewGame: GameType | 'all' = 'all';
+
+  private static readonly SEK = new Intl.NumberFormat('sv-SE', {
+    style: 'currency', currency: 'SEK', maximumFractionDigits: 0,
+  });
+  private static readonly SEK_SIGNED = new Intl.NumberFormat('sv-SE', {
+    style: 'currency', currency: 'SEK', maximumFractionDigits: 0, signDisplay: 'exceptZero',
+  });
+
   private static readonly SOURCE_LABELS: Record<string, string> = {
     final: 'Bedömning (slutlig)',
     market: 'Odds utan marginal',
@@ -73,16 +87,23 @@ export class MinaSystemComponent implements OnInit {
 
   loadOverview(): void {
     this.loading = true;
-    const game = this.selectedGame === 'all' ? undefined : this.selectedGame;
-    this.savedSystemService.getOverview(game).subscribe({
+    this.requestOverview('Kunde inte hämta system.');
+  }
+
+  /** Hämtar översikten. Ett nytt anrop ersätter ett pågående, så att ett gammalt svar aldrig skriver över ett nyare. */
+  private requestOverview(errorMessage: string): void {
+    const selected = this.selectedGame;
+    this.overviewRequest?.unsubscribe();
+    this.overviewRequest = this.savedSystemService.getOverview(selected === 'all' ? undefined : selected).subscribe({
       next: overview => {
         this.overview = overview;
+        this.overviewGame = selected;
         this.loading = false;
         this.loadOutcomesForClosedRounds(overview);
       },
       error: () => {
         this.loading = false;
-        this.snackBar.open('Kunde inte hämta system.', 'Stäng', { duration: 5000, panelClass: ['snack-error'] });
+        this.snackBar.open(errorMessage, 'Stäng', { duration: 5000, panelClass: ['snack-error'] });
       }
     });
   }
@@ -101,15 +122,9 @@ export class MinaSystemComponent implements OnInit {
     }
   }
 
+  /** Uppdaterar siffrorna utan att listan byts mot en laddningssnurra. */
   private refreshOverview(): void {
-    const game = this.selectedGame === 'all' ? undefined : this.selectedGame;
-    this.savedSystemService.getOverview(game).subscribe({
-      next: overview => {
-        this.overview = overview;
-        this.loadOutcomesForClosedRounds(overview);
-      },
-      error: () => {}
-    });
+    this.requestOverview('Sparat, men summorna kunde inte uppdateras. Ladda om sidan.');
   }
 
   loadAccuracy(): void {
@@ -137,7 +152,8 @@ export class MinaSystemComponent implements OnInit {
         if (hasPlaceholders) {
           this.snackBar.open(`Partiellt resultat: ${signs} — fyll i saknade tecken manuellt.`, 'Stäng', { duration: 10000, panelClass: ['snack-warn'] });
         } else {
-          this.snackBar.open(`Resultat hämtat: ${signs}`, 'Stäng', { duration: 6000 });
+          const amounts = this.hasAllAmounts(roundId) ? '' : ' Alla utdelningsbelopp finns inte hos Svenska Spel just nu.';
+          this.snackBar.open(`Resultat hämtat: ${signs}.${amounts}`, 'Stäng', { duration: amounts ? 10000 : 6000 });
         }
         this.loadOverview();
       },
@@ -171,6 +187,71 @@ export class MinaSystemComponent implements OnInit {
     });
   }
 
+  // --- Facit i kronor ---------------------------------------------------
+
+  isPlayed(system: SystemOverview): boolean {
+    return this.pendingPlayed.get(system.id) ?? system.isPlayed;
+  }
+
+  isSavingPlayed(system: SystemOverview): boolean {
+    return this.pendingPlayed.has(system.id);
+  }
+
+  togglePlayed(system: SystemOverview): void {
+    const id = system.id;
+    if (this.pendingPlayed.has(id)) return;
+    const played = !system.isPlayed;
+    this.pendingPlayed.set(id, played);
+    this.savedSystemService.setPlayed(id, played).subscribe({
+      next: () => {
+        // Översikten kan ha laddats om under tiden, så leta upp systemet på nytt
+        const current = this.overview?.systems.find(s => s.id === id);
+        if (current) current.isPlayed = played;
+        this.pendingPlayed.delete(id);
+        this.refreshOverview();
+      },
+      error: () => {
+        const current = this.overview?.systems.find(s => s.id === id);
+        if (current) current.isPlayed = !played;
+        this.pendingPlayed.delete(id);
+        this.snackBar.open(
+          `Kunde inte spara. "${system.name}" är fortfarande markerat som ${played ? 'ej spelat' : 'spelat'}.`,
+          'Stäng', { duration: 8000, panelClass: ['snack-error'] });
+      }
+    });
+  }
+
+  /** Spelade system utan känd utdelning, delade efter orsak. De ingår inte i summorna. */
+  leftOut(systems: SystemOverview[]): { unsettled: SystemOverview[]; noResult: SystemOverview[]; unknown: SystemOverview[] } {
+    const open = systems.filter(s => s.isPlayed && s.payoutSek === null);
+    return {
+      unsettled: open.filter(s => !s.result && s.round.status !== 'closed'),
+      noResult: open.filter(s => !s.result && s.round.status === 'closed'),
+      unknown: open.filter(s => s.result),
+    };
+  }
+
+  costOf(systems: SystemOverview[]): number {
+    return systems.reduce((sum, s) => sum + s.costSek, 0);
+  }
+
+  get overviewGameLabel(): string {
+    return this.overviewGame === 'all' ? 'alla spel' : this.gameLabel(this.overviewGame);
+  }
+
+  sek(value: number): string {
+    return MinaSystemComponent.SEK.format(value);
+  }
+
+  /** Med plus- eller minustecken: "+1 048 kr", "−192 kr", "0 kr". */
+  signedSek(value: number): string {
+    return MinaSystemComponent.SEK_SIGNED.format(value);
+  }
+
+  netWord(net: number): string {
+    return net > 0 ? 'vinst' : net < 0 ? 'förlust' : 'varken vinst eller förlust';
+  }
+
   toggleExpanded(id: number): void {
     const next = new Set(this.expanded);
     if (!next.delete(id)) next.add(id);
@@ -185,6 +266,23 @@ export class MinaSystemComponent implements OnInit {
     return outcome.correctSigns
       .map((s, i) => s === '?' ? i + 1 : null)
       .filter((n): n is number => n !== null);
+  }
+
+  hasUnknownPayout(systems: SystemOverview[]): boolean {
+    return systems.some(s => s.result && s.payoutSek === null);
+  }
+
+  /** Alla fyra vinstgrupper (10–13 rätt) har belopp, så en ny hämtning tillför inget. */
+  hasAllAmounts(roundId: number): boolean {
+    return (this.outcomes[roundId]?.prizeDistribution.length ?? 0) >= 4;
+  }
+
+  hasMissingSigns(roundId: number): boolean {
+    return this.outcomes[roundId]?.correctSigns.includes('?') ?? false;
+  }
+
+  hasPassed(date: string): boolean {
+    return new Date(date).getTime() <= Date.now();
   }
 
   gameLabel(game: string): string {

@@ -55,6 +55,8 @@ public class OutcomeService(
         {
             var saved = JsonSerializer.Deserialize<List<string>>(existingOutcome.CorrectSignsJson, JsonOpts) ?? [];
             correctSigns = OutcomeParser.KeepKnownSigns(correctSigns, saved);
+            var savedPrizes = JsonSerializer.Deserialize<List<PrizeDivisionDto>>(existingOutcome.PrizeDistributionJson, JsonOpts) ?? [];
+            prizes = OutcomeParser.KeepKnownPrizes(prizes, savedPrizes);
             db.Outcomes.Remove(existingOutcome);
         }
         bool isComplete = !correctSigns.Contains(OutcomeParser.Missing);
