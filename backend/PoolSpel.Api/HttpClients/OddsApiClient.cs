@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace PoolSpel.Api.HttpClients;
@@ -54,10 +55,11 @@ public class OddsApiClient
         if (!HasKey) return (null, null, null);
         var url = $"sports/{Uri.EscapeDataString(sportKey)}/odds?apiKey={Uri.EscapeDataString(_apiKey!)}" +
                   $"&bookmakers={SharpBookmakers}&markets=h2h,totals&oddsFormat=decimal";
+        int? remaining = null, cost = null;
         try
         {
             using var res = await _http.GetAsync(url);
-            int? remaining = Header(res, "x-requests-remaining"), cost = Header(res, "x-requests-last");
+            (remaining, cost) = (Header(res, "x-requests-remaining"), Header(res, "x-requests-last"));
             if (!res.IsSuccessStatusCode)
             {
                 // Nyckeln får aldrig hamna i loggen – logga bara ligan och statusen
@@ -67,10 +69,11 @@ public class OddsApiClient
             await using var stream = await res.Content.ReadAsStreamAsync();
             return ((await JsonNode.ParseAsync(stream)) as JsonArray, remaining, cost);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        // Även ett svar som inte är JSON kan ha kostat krediter, så saldo och kostnad skickas med
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException)
         {
-            _logger.LogWarning("The Odds API gick inte att nå för {Sport}: {Message}", sportKey, ex.GetType().Name);
-            return (null, null, null);
+            _logger.LogWarning("The Odds API gick inte att läsa för {Sport}: {Message}", sportKey, ex.GetType().Name);
+            return (null, remaining, cost);
         }
     }
 }
