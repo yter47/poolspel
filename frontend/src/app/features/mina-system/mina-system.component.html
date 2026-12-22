@@ -246,16 +246,16 @@
               </div>
             }
             <div class="outcome-grid">
-              @for (sign of outcome.correctSigns; track $index) {
+              @for (sign of outcome.correctSigns; track i; let i = $index) {
                 <div class="oslot" [class.missing]="sign === '?'">
-                  <small>{{ $index + 1 }}</small>
+                  <small>{{ i + 1 }}</small>
                   @if (sign !== '?') {
                     <span class="osign">{{ sign }}</span>
                   } @else {
                     <div class="patch">
                       @for (s of ['1', 'X', '2']; track s) {
-                        <button [disabled]="isPatchingSlot(group.roundId, $index + 1)"
-                                (click)="patchSign(group.roundId, $index + 1, s)">{{ s }}</button>
+                        <button [disabled]="isPatchingSlot(group.roundId, i + 1)"
+                                (click)="patchSign(group.roundId, i + 1, s)">{{ s }}</button>
                       }
                     </div>
                   }
