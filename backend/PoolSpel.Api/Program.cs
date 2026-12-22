@@ -57,6 +57,7 @@ builder.Services.AddHttpClient<OddsApiClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(15);
 });
 builder.Services.AddScoped<SharpOddsService>();
+builder.Services.AddOddsetDiary();
 
 // Oddset (Svenska Spels odds via Kambis öppna CDN)
 builder.Services.AddHttpClient<OddsetClient>(client =>

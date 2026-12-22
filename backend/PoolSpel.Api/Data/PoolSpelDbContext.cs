@@ -9,6 +9,9 @@ public class PoolSpelDbContext(DbContextOptions<PoolSpelDbContext> options) : Db
     public DbSet<SystemEntity> Systems => Set<SystemEntity>();
     public DbSet<OutcomeEntity> Outcomes => Set<OutcomeEntity>();
     public DbSet<SystemResultEntity> SystemResults => Set<SystemResultEntity>();
+    public DbSet<OddsetBetEntity> OddsetBets => Set<OddsetBetEntity>();
+    public DbSet<OddsetBetLegEntity> OddsetBetLegs => Set<OddsetBetLegEntity>();
+    public DbSet<OddsetClosingFetchEntity> OddsetClosingFetches => Set<OddsetClosingFetchEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -46,5 +49,20 @@ public class PoolSpelDbContext(DbContextOptions<PoolSpelDbContext> options) : Db
             e.HasKey(r => r.Id);
             e.Property(r => r.RowResultsJson).HasColumnType("jsonb");
         });
+
+        // Oddset-dagboken
+        modelBuilder.Entity<OddsetBetEntity>(e =>
+        {
+            e.ToTable("oddset_bets");
+            e.HasIndex(b => b.ClientKey).IsUnique();
+            e.Property(b => b.StakePerRow).HasPrecision(12, 2);
+            e.HasMany(b => b.Legs).WithOne(l => l.Bet).HasForeignKey(l => l.BetId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<OddsetBetLegEntity>(e =>
+        {
+            e.ToTable("oddset_bet_legs");
+            e.Property(l => l.Odds).HasPrecision(10, 3);
+        });
+        modelBuilder.Entity<OddsetClosingFetchEntity>().ToTable("oddset_closing_fetches");
     }
 }

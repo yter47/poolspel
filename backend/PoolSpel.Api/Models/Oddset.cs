@@ -63,7 +63,11 @@ public record OddsetSelection(
     double? ModelProbability,
     double Probability,
     double Ev,
-    double? SharpProbability = null);
+    double? SharpProbability = null,
+    string? SharpKey = null,         // utfallet hos den skarpa källan (se SharpSelection), null = saknas där
+    double? SharpFairOdds = null,    // odds där spelet varken går plus eller minus enligt källan
+    string? SharpSource = null,
+    DateTime? SharpUpdated = null);
 
 public record OddsetPick(
     OddsetSelection Selection,
@@ -89,4 +93,7 @@ public record OddsetMatchAnalysis(
     OddsetPick? Pick,
     string? SharpSource = null,      // t.ex. "Betfair-börsen"; null = inga skarpa odds för matchen
     DateTime? SharpUpdated = null,
-    string? SharpNote = null);       // varför skarpa odds saknas
+    string? SharpNote = null,        // varför skarpa odds saknas
+    string? LeaguePath = null,       // Kambis sökväg, t.ex. england/premier_league
+    string? EnglishHome = null,
+    string? EnglishAway = null);

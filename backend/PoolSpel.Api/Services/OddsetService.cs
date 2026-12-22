@@ -351,7 +351,8 @@ public partial class OddsetService : IOddsetService
             p.Candidates, p.Scorers,
             FinalPick(p, claudePicks.GetValueOrDefault(p.Event.Id), allowed),
             p.Sharp?.Source, p.Sharp?.UpdatedAt,
-            _sharp.Status.Configured ? sharpList[prepared.IndexOf(p)].Note : null)).ToList();
+            _sharp.Status.Configured ? sharpList[prepared.IndexOf(p)].Note : null,
+            p.Event.Path, p.Event.EnglishHome, p.Event.EnglishAway)).ToList();
     }
 
     private async Task<(EventInfo Info, List<Offer> Offers)?> LoadEventAsync(long id)
@@ -443,13 +444,14 @@ public partial class OddsetService : IOddsetService
         }
 
         void AddGroup(Offer offer, string market, string kind,
-            IReadOnlyList<(Outcome O, string Label, Func<int, int, bool> Pred)> items)
+            IReadOnlyList<(Outcome O, string Label, Func<int, int, bool> Pred)> items, string[]? sharpKeys = null)
         {
             var mk = GoalModel.Devig(items.Select(x => x.O.Odds).ToList());
             var md = ModelProbs(items.Select(x => x.Pred));
             var p = Blend(mk, md);
             for (int i = 0; i < items.Count; i++)
-                selections.Add(Selection(offer, items[i].O, market, items[i].Label, kind, mk[i], md?[i], p[i]));
+                selections.Add(Selection(offer, items[i].O, market, items[i].Label, kind, mk[i], md?[i], p[i],
+                    sharpKey: sharpKeys?[i]));
         }
 
         // 1X2. Finns skarpa odds (Betfair-börsen/Pinnacle) är de vår bedömning – de har visat sig
@@ -462,7 +464,8 @@ public partial class OddsetService : IOddsetService
         {
             var o = new[] { o1, oX, o2 }[i];
             var label = new[] { $"1 – {ev.Home}", "X – Oavgjort", $"2 – {ev.Away}" }[i];
-            selections.Add(Selection(fullTime!, o, "Fulltid", label, "result", m1x2[i], md1x2?[i], b1x2[i], s1x2?[i]));
+            selections.Add(Selection(fullTime!, o, "Fulltid", label, "result", m1x2[i], md1x2?[i], b1x2[i], s1x2?[i],
+                new[] { "1x2:1", "1x2:X", "1x2:2" }[i]));
         }
 
         // Dubbelchans (överlappande utfall – räknas ur 1X2)
@@ -480,7 +483,7 @@ public partial class OddsetService : IOddsetService
                 };
                 selections.Add(Selection(dc, o, "Dubbelchans", label, "result",
                     idx.Sum(i => m1x2[i]), md1x2 is null ? null : idx.Sum(i => md1x2[i]), idx.Sum(i => b1x2[i]),
-                    s1x2 is null ? null : idx.Sum(i => s1x2[i])));
+                    s1x2 is null ? null : idx.Sum(i => s1x2[i]), $"dc:{o.Label}"));
             }
         }
 
@@ -497,7 +500,7 @@ public partial class OddsetService : IOddsetService
                     (decimal)o.Odds,
                     R(m1x2[win] + m1x2[1]), md1x2 is null ? null : R(md1x2[win] + md1x2[1]),
                     R(b1x2[win] + b1x2[1]), Math.Round(ev2, 4),
-                    s1x2 is null ? null : R(s1x2[win] + s1x2[1])));
+                    s1x2 is null ? null : R(s1x2[win] + s1x2[1]), win == 0 ? "dnb:1" : "dnb:2"));
             }
         }
 
@@ -511,15 +514,17 @@ public partial class OddsetService : IOddsetService
                 {
                     var mk = GoalModel.Devig([t.Over.Odds, t.Under.Odds]);
                     var md = ModelProbs([(h, a) => h + a > l, (h, a) => h + a < l]);
-                    selections.Add(Selection(offer, t.Over, "Antal mål", $"Över {Fmt(l)} mål", "goals", mk[0], md?[0], sOver, sOver));
-                    selections.Add(Selection(offer, t.Under, "Antal mål", $"Under {Fmt(l)} mål", "goals", mk[1], md?[1], 1 - sOver, 1 - sOver));
+                    selections.Add(Selection(offer, t.Over, "Antal mål", $"Över {Fmt(l)} mål", "goals", mk[0], md?[0], sOver, sOver,
+                        SharpSelection.OverUnder(true, l)));
+                    selections.Add(Selection(offer, t.Under, "Antal mål", $"Under {Fmt(l)} mål", "goals", mk[1], md?[1], 1 - sOver, 1 - sOver,
+                        SharpSelection.OverUnder(false, l)));
                     continue;
                 }
                 AddGroup(offer, "Antal mål", "goals",
                 [
                     (t.Over, $"Över {Fmt(l)} mål", (h, a) => h + a > l),
                     (t.Under, $"Under {Fmt(l)} mål", (h, a) => h + a < l),
-                ]);
+                ], [SharpSelection.OverUnder(true, l), SharpSelection.OverUnder(false, l)]);
             }
             else if (offer.CriterionId == BothTeamsScore && offer.Outcomes.Count == 2)
             {
@@ -564,6 +569,12 @@ public partial class OddsetService : IOddsetService
         }
 
         AddCountSelections(ev, offers, stats?.Counts, selections);
+
+        // Källans rättvisa odds, källa och tid per spel (sparas i dagboken)
+        if (sharp is not null)
+            selections = selections.Select(s => SharpSelection.Fair(sharp, s.SharpKey) is { } f
+                ? s with { SharpFairOdds = Math.Round(f.Odds, 4), SharpSource = f.Source, SharpUpdated = f.UpdatedAt }
+                : s).ToList();
 
         // Bästa värdena per speltyp, så att varje typ har alternativ även när en annan dominerar
         var candidates = selections
@@ -791,10 +802,10 @@ public partial class OddsetService : IOddsetService
     }
 
     private static OddsetSelection Selection(Offer offer, Outcome o, string market, string label, string kind,
-        double pMarket, double? pModel, double p, double? pSharp = null) =>
+        double pMarket, double? pModel, double p, double? pSharp = null, string? sharpKey = null) =>
         new($"{offer.Id}:{o.Id}", market, label, kind, (decimal)o.Odds,
             R(pMarket), pModel is null ? null : R(pModel.Value), R(p), Math.Round(p * o.Odds - 1, 4),
-            pSharp is null ? null : R(pSharp.Value));
+            pSharp is null ? null : R(pSharp.Value), sharpKey);
 
     private static double R(double p) => Math.Round(p, 4);
 
