@@ -1,14 +1,19 @@
-import { Component, inject } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { Component, ElementRef, OnInit, inject } from '@angular/core';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSliderModule } from '@angular/material/slider';
 import { FormsModule } from '@angular/forms';
-import { AnalysisService, ClaudeStatus } from '../../core/services/analysis.service';
+import { RouterLink } from '@angular/router';
+import { ClaudeStatus } from '../../core/services/analysis.service';
+import { RoundChangedError, RoundDraftService } from '../../core/services/round-draft.service';
 import { MatchAnalysis, Probability, Sign, pick } from '../../core/models/analysis.model';
 import { GameType } from '../../core/models/draw.model';
+import { GameDraft } from '../../core/models/round-draft.model';
+import { DeadlineComponent } from '../../shared/deadline.component';
+import { DraftStatusComponent } from '../../shared/draft-status.component';
 import { GAME_OPTIONS, SegmentedComponent } from '../../shared/segmented.component';
 
 type SortColumn = 'edge' | 'value' | 'confidence' | null;
@@ -21,24 +26,42 @@ const CONFIDENCE_ORDER: Record<string, number> = { high: 3, medium: 2, low: 1 };
   selector: 'app-analysis',
   standalone: true,
   imports: [
+    DatePipe,
     DecimalPipe,
     FormsModule,
+    RouterLink,
     MatProgressSpinnerModule,
     MatSnackBarModule,
     MatIconModule,
     MatTooltipModule,
     MatSliderModule,
     SegmentedComponent,
+    DeadlineComponent,
+    DraftStatusComponent,
   ],
   templateUrl: './analysis.component.html',
 })
-export class AnalysisComponent {
-  private readonly analysisService = inject(AnalysisService);
+export class AnalysisComponent implements OnInit {
+  readonly drafts = inject(RoundDraftService);
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly snackBar = inject(MatSnackBar);
 
-  selectedGame: GameType = 'stryktipset';
-  analyses: MatchAnalysis[] = [];
-  loading = false;
+  selectedGame: GameType = this.drafts.selectedGame;
+
+  /** Användaren tryckte på Analysera fast det redan finns en analys. */
+  confirming = false;
+
+  get draft(): GameDraft {
+    return this.drafts.of(this.selectedGame);
+  }
+
+  get analyses(): MatchAnalysis[] {
+    return this.draft.analysis?.analyses ?? [];
+  }
+
+  get loading(): boolean {
+    return this.draft.analyzing;
+  }
 
   // Sortering
   sortColumn: SortColumn = null;
@@ -65,6 +88,10 @@ export class AnalysisComponent {
     { value: 'medium', label: 'Medel' },
     { value: 'low', label: 'Låg' },
   ];
+
+  ngOnInit(): void {
+    this.drafts.check(this.selectedGame).subscribe({ error: () => {} });
+  }
 
   /** Matcher vars motivering är utfälld. */
   expanded = new Set<number>();
@@ -134,13 +161,17 @@ export class AnalysisComponent {
 
   onGameChange(game: GameType): void {
     this.selectedGame = game;
-    this.analyses = [];
+    this.drafts.selectedGame = game;
+    this.drafts.check(game).subscribe({ error: () => {} });
+    this.confirming = false;
     this.expanded = new Set();
     this.resetFilters();
   }
 
-  /** Status för Claude-steget i senaste analysen (null innan någon analys körts). */
-  claudeStatus: ClaudeStatus | null = null;
+  /** Status för Claude-steget i den visade analysen (null när den är okänd). */
+  get claudeStatus(): ClaudeStatus | null {
+    return this.draft.analysis?.claudeStatus ?? null;
+  }
 
   /** Varningstext när Claude inte kunde användas; null när allt är som det ska. */
   get claudeWarning(): string | null {
@@ -157,30 +188,65 @@ export class AnalysisComponent {
     }
   }
 
+  /** En analys kan kosta pengar, så en som redan finns görs aldrig om utan en extra fråga. */
+  requestAnalysis(): void {
+    if (this.draft.analysis) {
+      this.confirming = true;
+      this.focus('.confirm [data-first]');
+    } else {
+      this.analyze();
+    }
+  }
+
+  cancelConfirm(): void {
+    this.confirming = false;
+    this.focus('.btn-cta');
+  }
+
+  private focus(selector: string): void {
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus());
+  }
+
   analyze(): void {
-    this.loading = true;
-    this.analyses = [];
-
-    this.claudeStatus = null;
-
-    this.analysisService.analyzeDrawWithStats(this.selectedGame).subscribe({
-      next: ({ analyses, claudeStatus }) => {
-        this.analyses = analyses;
-        this.claudeStatus = claudeStatus;
-        this.loading = false;
-        this.snackBar.open(`Analys klar – ${analyses.length} matcher analyserade`, 'Stäng', { duration: 4000 });
+    this.confirming = false;
+    this.drafts.analyze(this.selectedGame).subscribe({
+      next: ({ count, kept }) => {
+        if (kept) {
+          this.snackBar.open('Claude svarade inte den här gången, så den tidigare analysen ligger kvar.', 'Stäng',
+            { duration: 10000, panelClass: ['snack-warn'] });
+        } else {
+          this.snackBar.open(`Analys klar – ${count} matcher analyserade`, 'Stäng', { duration: 4000 });
+        }
       },
       error: (err) => {
-        this.loading = false;
-        const msg = err.status === 504
-          ? 'Analysen tog för lång tid – försök igen'
-          : err.status === 404 && typeof err.error === 'string'
-            ? err.error
-            : 'Kunde inte genomföra analysen. Kontrollera att backend körs.';
+        const msg = err instanceof RoundChangedError
+          ? 'Omgången byttes under tiden. Försök igen.'
+          : err.status === 504
+            ? 'Analysen tog för lång tid – försök igen'
+            : err.status === 404 && typeof err.error === 'string'
+              ? err.error
+              : 'Kunde inte genomföra analysen. Kontrollera att backend körs.';
         this.snackBar.open(msg, 'Stäng', { duration: 8000, panelClass: ['snack-error'] });
         console.error('Analysfel:', err);
       }
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Låsta tecken
+  // ---------------------------------------------------------------------------
+
+  isLocked(a: MatchAnalysis, sign: Sign): boolean {
+    return this.drafts.locksOf(this.selectedGame, a.eventNumber).includes(sign);
+  }
+
+  lockText(a: MatchAnalysis): string {
+    const signs = this.drafts.locksOf(this.selectedGame, a.eventNumber);
+    return signs.length > 0 ? `Låst: ${signs.join(' och ').replace('1 och X och 2', '1, X och 2')}` : 'Inget låst, optimeraren väljer';
+  }
+
+  toggleLock(a: MatchAnalysis, sign: Sign): void {
+    this.drafts.toggleLock(this.selectedGame, a.eventNumber, sign);
   }
 
   // ---------------------------------------------------------------------------

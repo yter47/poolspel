@@ -1,11 +1,13 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { SavedSystemService } from '../../core/services/saved-system.service';
+import { HandinService } from '../../core/services/handin.service';
 import { OutcomeService } from '../../core/services/outcome.service';
 import { SystemOverview, OverviewResponse, RowResult, AccuracyStats, SourceScore } from '../../core/models/saved-system.model';
 import { Outcome } from '../../core/models/outcome.model';
@@ -31,6 +33,8 @@ import { GAME_OPTIONS, SegmentOption, SegmentedComponent } from '../../shared/se
 export class MinaSystemComponent implements OnInit {
   private readonly savedSystemService = inject(SavedSystemService);
   private readonly outcomeService = inject(OutcomeService);
+  private readonly handin = inject(HandinService);
+  private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
 
   overview: OverviewResponse | null = null;
@@ -208,6 +212,7 @@ export class MinaSystemComponent implements OnInit {
         const current = this.overview?.systems.find(s => s.id === id);
         if (current) current.isPlayed = played;
         this.pendingPlayed.delete(id);
+        this.handin.playedChanged(id, played);
         this.refreshOverview();
       },
       error: () => {
@@ -219,6 +224,24 @@ export class MinaSystemComponent implements OnInit {
           'Stäng', { duration: 8000, panelClass: ['snack-error'] });
       }
     });
+  }
+
+  // --- Inlämning ---------------------------------------------------------
+
+  canHandIn(system: SystemOverview): boolean {
+    const { status, roundDate } = system.round;
+    return !this.isPlayed(system) && system.selections.length > 0
+      && status !== 'closed' && !(roundDate && this.hasPassed(roundDate));
+  }
+
+  /** "Mata in" eller hur långt en påbörjad inmatning har kommit. */
+  handinLabel(system: SystemOverview): string {
+    const record = this.handin.findSaved(system.id);
+    return record ? `Fortsätt, ${record.ticked.length} av ${record.selections.length}` : 'Mata in';
+  }
+
+  startHandin(system: SystemOverview): void {
+    this.router.navigate(['/lamna-in', this.handin.startSaved(system)]);
   }
 
   /** Spelade system utan känd utdelning, delade efter orsak. De ingår inte i summorna. */

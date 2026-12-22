@@ -4,6 +4,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { filter } from 'rxjs';
 import { RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { MatIconModule, MatIconRegistry } from '@angular/material/icon';
+import { HandinResumeComponent } from './shared/handin-resume.component';
 
 interface NavItem {
   path: string;
@@ -15,7 +16,7 @@ interface NavItem {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatIconModule],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatIconModule, HandinResumeComponent],
   templateUrl: './app.component.html',
 })
 export class AppComponent {

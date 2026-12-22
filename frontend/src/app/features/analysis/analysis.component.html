@@ -15,12 +15,39 @@
     <div class="toolbar">
       <app-segmented [options]="gameOptions" [value]="selectedGame"
                      (valueChange)="onGameChange($any($event))" ariaLabel="Välj spel" />
-      <button class="btn btn-primary btn-cta push-right" (click)="analyze()" [disabled]="loading">
+      <button class="btn btn-primary btn-cta push-right" (click)="requestAnalysis()" [disabled]="loading || confirming">
         <mat-icon>{{ loading ? 'hourglass_top' : 'insights' }}</mat-icon>
-        {{ loading ? 'Analyserar…' : 'Analysera omgång' }}
+        {{ loading ? 'Analyserar…' : analyses.length > 0 ? 'Analysera igen' : 'Analysera omgång' }}
       </button>
     </div>
+    @if (confirming && draft.analysis; as kept) {
+      <div class="confirm" role="group" aria-label="Göra en ny analys?">
+        <p>
+          Det finns redan en analys från {{ kept.at | date:'EEE d MMM, HH:mm':'':'sv' }}.
+          @if (drafts.claudeLikelyCached(selectedGame)) {
+            Claudes svar är nyare än en halvtimme och återanvänds normalt, så det blir främst nya odds.
+          } @else {
+            En ny kostar pengar hos Claude.
+          }
+        </p>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="analyze()">Gör en ny analys</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-first (click)="cancelConfirm()">Behåll den som finns</button>
+      </div>
+    }
   </section>
+
+  <app-draft-status kind="analysis" [forGame]="selectedGame" />
+
+  @if (draft.draw && analyses.length > 0) {
+    <app-deadline [closeTime]="draft.draw.closeTime" [warnOnly]="true" />
+  }
+
+  @if (draft.checking && !draft.draw && !loading) {
+    <div class="loading">
+      <mat-spinner diameter="40" />
+      <span>Kontrollerar omgången…</span>
+    </div>
+  }
 
   @if (loading) {
     <div class="loading">
@@ -136,6 +163,17 @@
             }
           </div>
 
+          <div class="lock-row" role="group" [attr.aria-label]="'Lås tecken i match ' + a.eventNumber + ', ' + a.homeTeam + ' – ' + a.awayTeam">
+            @for (s of signs; track s) {
+              <button type="button" class="chip-btn" [class.active]="isLocked(a, s)"
+                      [attr.aria-pressed]="isLocked(a, s)" [attr.aria-label]="'Lås ' + s + ' i match ' + a.eventNumber"
+                      (click)="toggleLock(a, s)">
+                <mat-icon aria-hidden="true">{{ isLocked(a, s) ? 'lock' : 'lock_open' }}</mat-icon>{{ isLocked(a, s) ? s + ' låst' : 'Lås ' + s }}
+              </button>
+            }
+            <span class="control-note">{{ lockText(a) }}</span>
+          </div>
+
           @if (a.reasoning) {
             <p class="reasoning" [class.open]="expanded.has(a.eventNumber)" (click)="toggleExpanded(a.eventNumber)">
               {{ a.reasoning }}
@@ -173,10 +211,24 @@
     }
   }
 
-  @if (!loading && analyses.length === 0) {
+  @if (!loading && analyses.length > 0) {
+    <section class="panel next-step">
+      <p class="control-note">
+        @if (drafts.lockCount(selectedGame); as n) {
+          {{ n }} {{ n === 1 ? 'låst match följer' : 'låsta matcher följer' }} med till systemet. Optimeraren väljer resten.
+        } @else {
+          Lås de tecken du är säker på. Optimeraren väljer resten.
+        }
+      </p>
+      <a class="btn btn-primary btn-cta" routerLink="/system"><mat-icon aria-hidden="true">auto_awesome</mat-icon>Bygg system</a>
+    </section>
+  }
+
+  @if (!loading && analyses.length === 0 && !(draft.checking && !draft.draw)) {
     <section class="panel empty">
       <div class="empty-icon"><mat-icon>insights</mat-icon></div>
-      <h3>Ingen analys ännu</h3>
+      <h3>{{ draft.noDrawMessage ? 'Ingen öppen omgång' : 'Ingen analys ännu' }}</h3>
+      <p>{{ draft.noDrawMessage }}</p>
       <p>Tryck på <strong>Analysera omgång</strong>. Oddsens marginal räknas bort, en Dixon-Coles-modell körs på
         statistik från API-Football och Claude justerar där underlaget motiverar det.</p>
     </section>

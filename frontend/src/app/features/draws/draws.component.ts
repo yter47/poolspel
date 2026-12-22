@@ -1,13 +1,16 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { Subscription } from 'rxjs';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { DrawService } from '../../core/services/draw.service';
+import { RoundDraftService } from '../../core/services/round-draft.service';
 import { Draw, GameType } from '../../core/models/draw.model';
 import { Match } from '../../core/models/match.model';
 import { GAME_OPTIONS, SegmentedComponent } from '../../shared/segmented.component';
+import { ago, countdown } from '../../shared/time-text';
 
 type Sign = '1' | 'X' | '2';
 
@@ -29,12 +32,13 @@ const StaleAfterMs = 5 * 60_000;
 })
 export class DrawsComponent implements OnInit, OnDestroy {
   private readonly drawService = inject(DrawService);
+  private readonly drafts = inject(RoundDraftService);
   private readonly snackBar = inject(MatSnackBar);
 
   readonly gameOptions = GAME_OPTIONS;
   readonly signs: Sign[] = ['1', 'X', '2'];
 
-  selectedGame: GameType = 'stryktipset';
+  selectedGame: GameType = this.drafts.selectedGame;
   draw: Draw | null = null;
   loading = false;
   /** Satt när Svenska Spel inte har någon öppen omgång för spelet. */
@@ -44,6 +48,7 @@ export class DrawsComponent implements OnInit, OnDestroy {
 
   /** Uppdateras varje halvminut så att nedräkningen lever. */
   now = Date.now();
+  private request?: Subscription;
   private timer?: ReturnType<typeof setInterval>;
 
   /** Hämta på nytt när appen öppnas igen från hemskärmen och siffrorna är gamla. */
@@ -68,6 +73,7 @@ export class DrawsComponent implements OnInit, OnDestroy {
 
   onGameChange(game: GameType): void {
     this.selectedGame = game;
+    this.drafts.selectedGame = game;
     this.loadDraw();
   }
 
@@ -84,7 +90,9 @@ export class DrawsComponent implements OnInit, OnDestroy {
     }
 
     this.noDrawMessage = null;
-    this.drawService.getCurrentDraw(this.selectedGame).subscribe({
+    // Ett svar för det förra spelet får inte skriva över det nya
+    this.request?.unsubscribe();
+    this.request = this.drawService.getCurrentDraw(this.selectedGame).subscribe({
       next: (draw) => {
         this.draw = draw;
         this.fetchedAt = new Date();
@@ -117,31 +125,16 @@ export class DrawsComponent implements OnInit, OnDestroy {
     return this.draw?.matches ?? [];
   }
 
-  /** "nyss", "4 min sedan", "2 h sedan". */
   get fetchedAgo(): string {
-    if (!this.fetchedAt) return '';
-    const min = Math.floor((this.now - this.fetchedAt.getTime()) / 60_000);
-    if (min < 1) return 'nyss';
-    if (min < 60) return `${min} min sedan`;
-    return `${Math.floor(min / 60)} h sedan`;
+    return this.fetchedAt ? ago(this.fetchedAt.getTime(), this.now) : '';
   }
 
   get isClosed(): boolean {
     return !!this.draw && new Date(this.draw.closeTime).getTime() <= this.now;
   }
 
-  /** "Stänger om 1 d 4 h", "Stänger om 2 h 15 min" eller "Stängd". */
   get countdown(): string {
-    if (!this.draw) return '';
-    const ms = new Date(this.draw.closeTime).getTime() - this.now;
-    if (ms <= 0) return 'Stängd';
-    const min = Math.floor(ms / 60_000);
-    const d = Math.floor(min / 1440);
-    const h = Math.floor((min % 1440) / 60);
-    const m = min % 60;
-    if (d > 0) return `Stänger om ${d} d ${h} h`;
-    if (h > 0) return `Stänger om ${h} h ${m} min`;
-    return `Stänger om ${m} min`;
+    return this.draw ? countdown(this.draw.closeTime, this.now) : '';
   }
 
   oddsOf(m: Match, s: Sign): number {
