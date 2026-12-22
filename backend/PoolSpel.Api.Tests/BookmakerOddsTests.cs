@@ -42,11 +42,39 @@ public class BookmakerOddsTests
         var fake = new FakeKambi(url => url.Contains("/betmgmse/")
             ? (HttpStatusCode.InternalServerError, "")
             : (HttpStatusCode.OK, Offers((10, 5, 2100))));
-        var result = await Service(fake).GetAsync([10, 11]);
+        var service = Service(fake);
+        var (result, failed) = await service.GetAsync([10, 11]);
 
         Assert.False(result[10].ContainsKey("betmgm"));
         Assert.Equal(2.1, result[10]["unibet"][5].Odds);
         Assert.Empty(result[11]); // matchen fanns inte hos något bolag – inget påhittat pris
+        Assert.Contains(("betmgm", 11L), failed);       // svarade inte = okänt
+        Assert.DoesNotContain(("unibet", 11L), failed); // svarade, men har inte matchen
+
+        // Bolaget får vila, och är fortfarande okänt – inte "saknar matchen"
+        (_, failed) = await service.GetAsync([10, 11]);
+        Assert.Equal(1, fake.Urls.Count(u => u.Contains("/betmgmse/")));
+        Assert.Contains(("betmgm", 10L), failed);
+    }
+
+    private sealed class HangingKambi : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.RequestUri!.ToString().Contains("/expektse/")) await Task.Delay(Timeout.Infinite, ct);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Offers((10, 5, 2100))) };
+        }
+    }
+
+    [Fact]
+    public async Task HangingBookmakerIsGivenUpAndReportedAsFailed()
+    {
+        var service = new BookmakerOddsService(
+            new OddsetClient(new HttpClient(new HangingKambi()) { BaseAddress = new Uri(OddsetClient.BaseUrl) }, NullLogger<OddsetClient>.Instance),
+            new MemoryCache(new MemoryCacheOptions()), NullLogger<BookmakerOddsService>.Instance, TimeSpan.FromMilliseconds(200));
+        var (prices, failed) = await service.GetAsync([10]).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal([("expekt", 10L)], failed);
+        Assert.Equal(3, prices[10].Count);
     }
 
     [Fact]

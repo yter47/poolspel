@@ -102,4 +102,5 @@ public record OddsetMatchAnalysis(
     string? LeaguePath = null,       // Kambis sökväg, t.ex. england/premier_league
     string? EnglishHome = null,
     string? EnglishAway = null,
-    List<string>? MissingBookmakers = null); // bolag vars odds inte gick att hämta för matchen
+    List<string>? MissingBookmakers = null, // bolag som svarade men inte har matchen
+    List<string>? FailedBookmakers = null); // bolag vars odds inte gick att hämta för matchen

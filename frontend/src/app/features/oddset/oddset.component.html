@@ -103,7 +103,7 @@
         <span>
           {{ scan.matchesScanned }} matcher genomsökta@if (scan.matchesInPeriod > scan.matchesScanned) { (av {{ scan.matchesInPeriod }} – korta perioden för att få med alla)},
           börsodds för {{ scanSharpCount }}. {{ scanBets.length }} plusspel i {{ scanMatchesWithValue }} matcher.
-          @if (missingBookmakers(scan.analyses); as m) { <br><span class="faint">Odds saknas från: {{ m }}</span> }
+          @for (g of bookmakerGaps(scan.analyses); track g) { <br><span class="faint">{{ g }}</span> }
         </span>
       </p>
 
@@ -125,7 +125,7 @@
                 } @else {
                   <small>{{ v.selection.market }} · Oddset {{ pct(v.selection.marketProbability) }} · bara modell</small>
                 }
-                <small class="price-line">{{ priceLine(v.selection) }}</small>
+                <small class="price-line">{{ priceLine(v.selection, v.analysis.failedBookmakers) }}</small>
               </span>
               <span class="num">{{ odds(v.selection.odds) }}</span>
               <span class="num">{{ pct(v.selection.probability) }}</span>
@@ -148,7 +148,11 @@
           </button>
         }
       } @else if (scan.matchesScanned > 0) {
+        @if (noOddsAtAll(scan.analyses)) {
+          <p class="hint">Inga odds från {{ bookmakerName }} för matcherna, så värdet är okänt. Välj ett annat bolag högst upp.</p>
+        } @else {
         <p class="hint">Inga plusspel bland de valda speltyperna – {{ bookmakerPaysNoMore }} än börsens pris för något spel. Det är vanligt; prova fler ligor eller en längre period.</p>
+        }
       }
       @if (scanHiddenLongshots > 0 || showLongshots) {
         <button class="btn btn-ghost btn-sm alt-toggle" (click)="showLongshots = !showLongshots">
@@ -310,13 +314,16 @@
         </div>
       </div>
 
+      @for (g of bookmakerGaps(state.analyses); track g) {
+        <p class="hint bookmaker-gap">{{ g }}</p>
+      }
+
       @if (sharpInfo; as si) {
         <p class="hint sharp-status">
           <mat-icon>swap_horiz</mat-icon>
           <span>
             Börsodds för {{ si.covered }} av {{ si.total }} matcher@if (si.updated) {, uppdaterade {{ si.updated }}}@if (state.sharpRemaining !== null) { · {{ state.sharpRemaining }} anrop kvar i månaden}.
             @for (m of si.missing; track m) { <br><span class="faint">Saknas: {{ m }}</span> }
-            @if (missingBookmakers(state.analyses); as m) { <br><span class="faint">Odds saknas från: {{ m }}</span> }
           </span>
         </p>
       }
@@ -334,7 +341,7 @@
                 } @else {
                   <small>Oddset {{ pct(v.selection.marketProbability) }} · modell {{ pct(v.selection.modelProbability) }} · bara modell</small>
                 }
-                <small class="price-line">{{ priceLine(v.selection) }}</small>
+                <small class="price-line">{{ priceLine(v.selection, v.analysis.failedBookmakers) }}</small>
               </span>
               <span class="num">{{ odds(v.selection.odds) }}</span>
               <span class="num">{{ pct(v.selection.probability) }}</span>
@@ -343,7 +350,9 @@
           }
         </div>
       } @else {
-        @if (sharpInfo?.covered) {
+        @if (noOddsAtAll(state.analyses)) {
+          <p class="hint">Inga odds från {{ bookmakerName }} för matcherna, så värdet är okänt. Välj ett annat bolag högst upp.</p>
+        } @else if (sharpInfo?.covered) {
           <p class="hint">Inga plusspel just nu – {{ bookmakerPaysNoMore }} än börsens rättvisa pris för något av spelen. Det är det vanliga; prova fler matcher eller närmare avspark.</p>
         } @else {
           <p class="hint">Inga spel med positivt värde bland de valda speltyperna – utan börsodds äter bolagets marginal upp värdet.</p>
@@ -393,7 +402,7 @@
                 </div>
                 <span class="bp-odds">{{ l.missing ? '–' : odds(l.selection.odds) }}</span>
               </div>
-              <p class="price-line">{{ priceLine(l.selection) }}</p>
+              <p class="price-line">{{ priceLine(l.selection, a.failedBookmakers) }}</p>
 
               <div class="tags">
                 @if (l.fromClaude) {
@@ -411,7 +420,7 @@
                   Chans {{ pct(l.probability) }}
                 </span>
                 @if (l.missing) {
-                  <span class="tag warn">Finns inte hos {{ bookmakerName }}</span>
+                  <span class="tag warn">{{ noOddsReason(a) ?? 'Finns inte hos ' + bookmakerName }}</span>
                 } @else {
                   <span class="tag" [class.good]="l.ev > 0.005" [class.bad]="l.ev < -0.05"
                         matTooltip="Förväntad avkastning per insatt krona">Värde {{ ev(l.ev) }}</span>
@@ -419,10 +428,18 @@
               </div>
 
               @if (a.pick && isChosen(a, a.pick.selection) && a.pick.reasoning) {
-                <p class="reasoning open">{{ a.pick.reasoning }}</p>
+                @if (pickedElsewhere(a); as other) {
+                  <p class="hint">Spelet valdes efter {{ other }}. Tryck på <strong>Välj spel på nytt</strong> för ett val efter {{ state.bookmaker === 'best' ? 'högsta oddset' : bookmakerName }}.</p>
+                } @else {
+                  <p class="reasoning open">{{ a.pick.reasoning }}</p>
+                }
               }
             } @else {
-              <p class="hint">Inga spel hittades för matchen.</p>
+              @if (noOddsReason(a); as why) {
+                <p class="hint">{{ why }} Välj ett annat bolag högst upp och tryck sedan på <strong>Välj spel på nytt</strong>.</p>
+              } @else {
+                <p class="hint">Inga spel hittades för matchen.</p>
+              }
             }
 
             @if (a.candidates.length > 0) {
@@ -442,7 +459,7 @@
                       <span class="alt-name">
                         <small>{{ s.market }}@if (isPick(a, s)) { · <b class="ai-mark">{{ a.pick!.source === 'claude' ? 'Claudes val' : 'Modellens val' }}</b>}</small>
                         {{ s.label }}
-                        <small class="price-line">{{ priceLine(s) }}</small>
+                        <small class="price-line">{{ priceLine(s, a.failedBookmakers) }}</small>
                       </span>
                       <span class="num">{{ odds(s.odds) }}</span>
                       <span class="num">{{ pct(s.probability) }}</span>
@@ -457,7 +474,7 @@
                       <span class="alt-name">
                         @if (isPick(a, s)) { <small><b class="ai-mark">{{ a.pick!.source === 'claude' ? 'Claudes val' : 'Modellens val' }}</b></small> }
                         {{ s.label }}
-                        <small class="price-line">{{ priceLine(s) }}</small>
+                        <small class="price-line">{{ priceLine(s, a.failedBookmakers) }}</small>
                       </span>
                       <span class="num">{{ odds(s.odds) }}</span>
                       <span class="num">{{ pct(s.probability) }}</span>
@@ -544,7 +561,7 @@
                     <span class="num">{{ kr(os.maxWin) }}</span>
                     <span class="num" [class]="evClass(os.totalStake ? os.expectedProfit / os.totalStake : 0)">{{ ev(os.totalStake ? os.expectedProfit / os.totalStake : 0) }}</span>
                   } @else {
-                    <span class="offer-missing">Saknar {{ o.missing }} av spelen</span>
+                    <span class="offer-missing">{{ o.unknown ? 'Odds kunde inte hämtas' : 'Saknar ' + o.missing + ' av spelen' }}</span>
                   }
                 </button>
               }
@@ -575,7 +592,11 @@
             }
           }
         } @else {
-          <p class="hint">{{ couponOffer.label }} har inte alla spelen på kupongen. Byt spel eller välj ett annat bolag högst upp.</p>
+          @if (couponOffer.unknown) {
+            <p class="hint">Alla odds från {{ couponOffer.label }} kunde inte hämtas, så kupongen går inte att räkna ut. Försök igen om några minuter eller välj ett annat bolag högst upp.</p>
+          } @else {
+            <p class="hint">{{ couponOffer.label }} har inte alla spelen på kupongen. Byt spel eller välj ett annat bolag högst upp.</p>
+          }
         }
 
         @if (validSizes.length > 0) {

@@ -36,17 +36,19 @@ export function analysisAt(a: OddsetMatchAnalysis, choice: BookmakerChoice): Odd
 }
 
 /** Bolagens odds i en rad, högst först: "Oddset, Unibet 2,32 · BetMGM 2,25". */
-export function priceLine(s: OddsetSelection): string {
+export function priceLine(s: OddsetSelection, failed: string[] | null | undefined): string {
   const byOdds = new Map<number, string[]>();
   for (const { key, label } of BOOKMAKERS) {
     const p = pricesOf(s).find(x => x.bookmaker === key);
     if (p) byOdds.set(p.odds, [...(byOdds.get(p.odds) ?? []), label]);
   }
+  const unknown = failed?.length ? ` · ${failed.map(bookmakerLabel).join(', ')} svarade inte` : '';
   const groups = [...byOdds].sort((a, b) => b[0] - a[0]);
   const text = (o: number) => o.toFixed(2).replace('.', ',');
   if (groups.length === 1) {
     const names = groups[0][1];
+    if (unknown) return `${names.join(', ')} ${text(groups[0][0])}${unknown}`;
     return names.length > 1 ? `Samma odds hos ${names.length === BOOKMAKERS.length ? 'alla fem' : names.join(', ')}` : `Bara hos ${names[0]}`;
   }
-  return groups.map(([o, names]) => `${names.join(', ')} ${text(o)}`).join(' · ');
+  return groups.map(([o, names]) => `${names.join(', ')} ${text(o)}`).join(' · ') + unknown;
 }

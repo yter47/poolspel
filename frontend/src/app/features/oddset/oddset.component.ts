@@ -42,6 +42,8 @@ export interface CouponOffer {
   label: string;
   legs: CouponLeg[];
   missing: number;
+  /** Något av spelen är okänt för att bolaget inte svarade. */
+  unknown: boolean;
   summary: CouponSummary | null;
 }
 
@@ -226,13 +228,36 @@ export class OddsetComponent implements OnInit {
     return this.state.bookmaker === 'best' ? 'inget av bolagen betalar mer' : `${this.bookmakerName} betalar inte mer`;
   }
 
-  /** Bolag som saknas i några av matcherna, t.ex. "BetMGM (3 matcher)". */
-  missingBookmakers(analyses: OddsetMatchAnalysis[]): string | null {
-    const parts = BOOKMAKERS
-      .map(b => ({ b, n: analyses.filter(a => a.missingBookmakers?.includes(b.key)).length }))
-      .filter(x => x.n > 0)
-      .map(x => `${x.b.label} (${x.n} ${x.n === 1 ? 'match' : 'matcher'})`);
-    return parts.length ? parts.join(', ') : null;
+  /** Bolag utan odds för några av matcherna, skilt på "svarade inte" (okänt) och "har inte matchen". */
+  bookmakerGaps(analyses: OddsetMatchAnalysis[]): string[] {
+    const count = (n: number) => `${n} ${n === 1 ? 'match' : 'matcher'}`;
+    return BOOKMAKERS.flatMap(b => {
+      const failed = analyses.filter(a => a.failedBookmakers?.includes(b.key)).length;
+      const absent = analyses.filter(a => a.missingBookmakers?.includes(b.key)).length;
+      return [
+        ...(failed ? [`${b.label} svarade inte (${count(failed)}). Oddsen är okända – försök igen om några minuter.`] : []),
+        ...(absent ? [`${b.label} har inte lagt ut ${count(absent)}.`] : []),
+      ];
+    });
+  }
+
+  /** Varför valt bolag inte har några odds i matchen, eller null om det har det. */
+  noOddsReason(a: OddsetMatchAnalysis): string | null {
+    const key = this.state.bookmaker;
+    if (a.failedBookmakers?.includes(key)) return `Odds från ${bookmakerLabel(key)} kunde inte hämtas.`;
+    if (a.missingBookmakers?.includes(key)) return `${bookmakerLabel(key)} har inte lagt ut matchen.`;
+    return null;
+  }
+
+  /** Valt bolag saknar odds i alla matcher, så "inga plusspel" vore ett falskt besked. */
+  noOddsAtAll(analyses: OddsetMatchAnalysis[]): boolean {
+    return analyses.length > 0 && analyses.every(a => this.noOddsReason(a));
+  }
+
+  /** Förslaget gjordes med ett annat bolags odds. Då gäller inte motiveringen längre. */
+  pickedElsewhere(a: OddsetMatchAnalysis): string | null {
+    if (!a.pickedFor || a.pickedFor === this.state.bookmaker) return null;
+    return a.pickedFor === 'best' ? 'högsta oddset bland bolagen' : `odds från ${bookmakerLabel(a.pickedFor)}`;
   }
 
   isChosen(a: OddsetMatchAnalysis, s: OddsetSelection): boolean {
@@ -288,7 +313,9 @@ export class OddsetComponent implements OnInit {
     this.offersCache = BOOKMAKERS.map(b => {
       const at = legs.map(l => this.state.legAt(l, b.key));
       const missing = at.filter(l => l.missing).length;
-      return { ...b, legs: at, missing, summary: missing ? null : summarize(at, sizes, this.validStake) };
+      const unknown = at.some(l => l.missing && this.state.analyses
+        .find(a => a.eventId === l.eventId)?.failedBookmakers?.includes(b.key));
+      return { ...b, legs: at, missing, unknown, summary: missing ? null : summarize(at, sizes, this.validStake) };
     });
     return this.offersCache;
   }

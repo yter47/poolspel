@@ -9,6 +9,14 @@ namespace PoolSpel.Api.Services;
 public sealed record BookmakerOutcome(double Odds, long CriterionId, string Type, int? Line, string? Participant);
 
 /// <summary>
+/// Prices: match → bolag → utfalls-id → odds. Failed: bolag som inte svarade för matchen (okänt).
+/// Ett bolag som svarade men inte har matchen finns i ingen av dem.
+/// </summary>
+public sealed record BookmakerOdds(
+    Dictionary<long, Dictionary<string, Dictionary<long, BookmakerOutcome>>> Prices,
+    HashSet<(string Bookmaker, long EventId)> Failed);
+
+/// <summary>
 /// Odds från fler svenska bolag. De använder samma leverantör (Kambi) som Oddset, och matcher och
 /// utfall har samma id hos alla. Därför behövs ingen gissning på lagnamn, och inga krediter hos odds-API:t.
 ///
@@ -31,14 +39,19 @@ public class BookmakerOddsService
     /// <summary>Matcher per anrop (varje match är cirka 30 kB komprimerad).</summary>
     private const int BatchSize = 10;
     private static readonly TimeSpan PriceCache = TimeSpan.FromMinutes(2);
+    /// <summary>Ett bolag som inte svarar får vila, så att varje analys inte väntar på det.</summary>
+    private static readonly TimeSpan FailureCache = TimeSpan.FromMinutes(2);
+    private readonly TimeSpan _timeout;
     private static readonly SemaphoreSlim Throttle = new(4, 4);
 
     private readonly OddsetClient _client;
     private readonly IMemoryCache _cache;
     private readonly ILogger<BookmakerOddsService> _logger;
 
-    public BookmakerOddsService(OddsetClient client, IMemoryCache cache, ILogger<BookmakerOddsService> logger)
+    public BookmakerOddsService(OddsetClient client, IMemoryCache cache, ILogger<BookmakerOddsService> logger,
+        TimeSpan? timeout = null)
     {
+        _timeout = timeout ?? TimeSpan.FromSeconds(5);
         _client = client;
         _cache = cache;
         _logger = logger;
@@ -47,24 +60,21 @@ public class BookmakerOddsService
     public static bool IsValidChoice(string? key) =>
         key is null or Best or Oddset || Operators.ContainsKey(key);
 
-    /// <summary>
-    /// Match → bolag → utfalls-id → odds. Ett bolag som inte svarar eller saknar matchen finns inte med.
-    /// </summary>
-    public async Task<Dictionary<long, Dictionary<string, Dictionary<long, BookmakerOutcome>>>> GetAsync(
-        IReadOnlyCollection<long> eventIds)
+    public async Task<BookmakerOdds> GetAsync(IReadOnlyCollection<long> eventIds)
     {
+        var failed = new HashSet<(string, long)>();
         var fetched = await Task.WhenAll(Operators.Select(async op =>
-            (Bookmaker: op.Key, Events: await GetForOperatorAsync(op.Key, op.Value, eventIds))));
+            (Bookmaker: op.Key, Events: await GetForOperatorAsync(op.Key, op.Value, eventIds, failed))));
 
         var result = eventIds.Distinct().ToDictionary(id => id, _ => new Dictionary<string, Dictionary<long, BookmakerOutcome>>());
         foreach (var (bookmaker, events) in fetched)
             foreach (var (id, outcomes) in events)
                 result[id][bookmaker] = outcomes;
-        return result;
+        return new BookmakerOdds(result, failed);
     }
 
     private async Task<Dictionary<long, Dictionary<long, BookmakerOutcome>>> GetForOperatorAsync(
-        string bookmaker, string operatorKey, IReadOnlyCollection<long> eventIds)
+        string bookmaker, string operatorKey, IReadOnlyCollection<long> eventIds, HashSet<(string, long)> failed)
     {
         var result = new Dictionary<long, Dictionary<long, BookmakerOutcome>>();
         var missing = new List<long>();
@@ -76,12 +86,20 @@ public class BookmakerOddsService
                 missing.Add(id);
         }
 
+        void Fail(long[] batch)
+        {
+            lock (failed) foreach (var id in batch) failed.Add((bookmaker, id));
+        }
+
+        var restKey = $"bookmaker_rest_{bookmaker}";
         await Task.WhenAll(missing.Chunk(BatchSize).Select(async batch =>
         {
+            if (_cache.TryGetValue(restKey, out _)) { Fail(batch); return; }
             await Throttle.WaitAsync();
             try
             {
-                var parsed = Parse(await _client.GetOffersAsync(operatorKey, batch));
+                if (_cache.TryGetValue(restKey, out _)) { Fail(batch); return; }
+                var parsed = Parse(await _client.GetOffersAsync(operatorKey, batch).WaitAsync(_timeout));
                 foreach (var id in batch)
                 {
                     if (!parsed.TryGetValue(id, out var outcomes)) continue;
@@ -89,10 +107,12 @@ public class BookmakerOddsService
                     lock (result) result[id] = outcomes;
                 }
             }
-            // Ett bolag som krånglar får aldrig stoppa analysen – det redovisas som saknat
+            // Ett bolag som krånglar får aldrig stoppa analysen – det redovisas som okänt
             catch (Exception ex)
             {
                 _logger.LogWarning("Odds från {Bookmaker} saknas: {Message}", bookmaker, ex.Message);
+                _cache.Set(restKey, true, FailureCache);
+                Fail(batch);
             }
             finally { Throttle.Release(); }
         }));

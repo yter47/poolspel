@@ -113,8 +113,12 @@ export interface OddsetMatchAnalysis {
   leaguePath?: string | null;
   englishHome?: string | null;
   englishAway?: string | null;
-  /** Bolag vars odds inte gick att hämta för matchen. */
+  /** Bolag som svarade men inte har matchen. */
   missingBookmakers?: string[] | null;
+  /** Bolag som inte svarade: vi vet inte om de har spelen. */
+  failedBookmakers?: string[] | null;
+  /** Bolagsvalet som appens förslag (pick) bygger på. Sätts i klienten. */
+  pickedFor?: string;
 }
 
 /** Ett valt spel på kupongen. */

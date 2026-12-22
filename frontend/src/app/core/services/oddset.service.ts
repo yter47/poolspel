@@ -121,15 +121,16 @@ export class OddsetService {
   /** useClaude = false: bara modellen räknar (gratis), t.ex. för att söka spel med positivt värde. */
   analyze(eventIds: number[], useClaude = true): Observable<{ analyses: OddsetMatchAnalysis[]; claudeStatus: ClaudeStatus }> {
     const betTypes = [...this.betTypes];
+    const pickedFor = this.bookmaker;
     return this.http
-      .post<OddsetMatchAnalysis[]>('/api/oddset/analyze', { eventIds, includeStats: true, betTypes, useClaude, bookmaker: this.bookmaker },
+      .post<OddsetMatchAnalysis[]>('/api/oddset/analyze', { eventIds, includeStats: true, betTypes, useClaude, bookmaker: pickedFor },
         { observe: 'response' })
       .pipe(map(res => {
         const left = res.headers.get('X-Sharp-Remaining');
         if (left !== null) this.sharpRemaining = Number(left);
         return res;
       }), map(res => ({
-        analyses: res.body ?? [],
+        analyses: (res.body ?? []).map(a => ({ ...a, pickedFor })),
         claudeStatus: (res.headers.get('X-Claude-Status') ?? 'ok') as ClaudeStatus,
       })));
   }
@@ -158,7 +159,7 @@ export class OddsetService {
   runScan(paths: string[], from: Date, to: Date): Observable<OddsetScanResult> {
     return this.http
       .post<OddsetScanResult>('/api/oddset/scan', { paths, from: from.toISOString(), to: to.toISOString() })
-      .pipe(tap(r => {
+      .pipe(map(r => ({ ...r, analyses: r.analyses.map(a => ({ ...a, pickedFor: 'best' })) })), tap(r => {
         this.scan = r;
         if (r.sharpRemaining !== null) this.sharpRemaining = r.sharpRemaining;
       }));

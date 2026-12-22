@@ -345,7 +345,7 @@ public partial class OddsetService : IOddsetService
 
         var bookmakerOdds = await pricesTask;
         var prepared = events.Select((e, i) =>
-            Prepare(e.Info, e.Offers, statsList[i], sharpList[i].Prices, bookmakerOdds.GetValueOrDefault(e.Info.Id))).ToList();
+            Prepare(e.Info, e.Offers, statsList[i], sharpList[i].Prices, bookmakerOdds.Prices.GetValueOrDefault(e.Info.Id))).ToList();
         Dictionary<long, ClaudePick> claudePicks = [];
         if (useClaude) claudePicks = await GetClaudePicksAsync(prepared, allowed, bookmaker);
         else ClaudeStatus = "off";
@@ -361,7 +361,10 @@ public partial class OddsetService : IOddsetService
             _sharp.Status.Configured ? sharpList[prepared.IndexOf(p)].Note : null,
             p.Event.Path, p.Event.EnglishHome, p.Event.EnglishAway,
             MissingBookmakers: BookmakerOddsService.Operators.Keys
-                .Where(b => bookmakerOdds.GetValueOrDefault(p.Event.Id)?.ContainsKey(b) != true).ToList())).ToList();
+                .Where(b => bookmakerOdds.Prices.GetValueOrDefault(p.Event.Id)?.ContainsKey(b) != true
+                            && !bookmakerOdds.Failed.Contains((b, p.Event.Id))).ToList(),
+            FailedBookmakers: BookmakerOddsService.Operators.Keys
+                .Where(b => bookmakerOdds.Failed.Contains((b, p.Event.Id))).ToList())).ToList();
     }
 
     private async Task<(EventInfo Info, List<Offer> Offers)?> LoadEventAsync(long id)
