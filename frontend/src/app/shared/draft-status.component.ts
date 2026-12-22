@@ -45,7 +45,10 @@ import { ago } from './time-text';
       </div>
     }
 
-    @if (drafts.hasWork(game)) {
+    @if (drafts.hasWork(game) && quiet && oldest !== null) {
+      <p class="banner">Förslaget är från {{ oldest | date:'EEE d MMM, HH:mm':'':'sv' }}. Odds och folkets spel kan ha ändrats sedan dess.</p>
+    }
+    @if (drafts.hasWork(game) && !quiet) {
       <section class="panel draft-line" aria-label="Sparat arbete för omgången">
         <div class="tags">
           <span class="tag">Omgång {{ draft.draw?.drawNumber }}</span>
@@ -95,6 +98,8 @@ export class DraftStatusComponent {
 
   /** Sidan som visas: styr vilken ålder och vilket avbrott som nämns. */
   @Input({ required: true }) kind!: PaidRequest;
+  /** Visa bara det som behöver uppmärksamhet, inte vad som finns sparat. */
+  @Input() quiet = false;
   @Input({ required: true }) set forGame(game: GameType) {
     this.game = game;
     this.confirming = false;

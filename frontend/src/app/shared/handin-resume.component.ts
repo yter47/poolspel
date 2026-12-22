@@ -17,7 +17,7 @@ import { HandinService } from '../core/services/handin.service';
   styles: `
     a {
       display: flex; align-items: center; gap: 10px; min-height: 48px; margin-bottom: 14px; padding: 10px 14px;
-      border-radius: 14px; border: 1px solid var(--accent-line); background: var(--accent-soft);
+      border-radius: 0; border: 1px solid var(--accent-line); background: var(--accent-soft);
       text-decoration: none; font-size: 0.88rem;
     }
     span { flex: 1; min-width: 0; }

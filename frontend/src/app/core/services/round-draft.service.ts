@@ -33,6 +33,16 @@ const partKey = (game: GameType, part: Part) => `poolspel.utkast.${game}.${part}
 /** Omgången bytte mellan att användaren tryckte och att servern svarade. */
 export class RoundChangedError extends Error {}
 
+/** Vad användaren ska få veta när en optimering misslyckas. */
+export function optimizeErrorText(err: unknown): string {
+  if (err instanceof RoundChangedError) {
+    return 'Omgången har bytts, så låsta tecken från den förra gäller inte. Kontrollera valen och optimera igen.';
+  }
+  const { status, error } = err as Partial<HttpErrorResponse>;
+  if (status === 504) return 'Optimeringen tog för lång tid – försök igen';
+  return status === 404 && typeof error === 'string' ? error : 'Kunde inte optimera systemet.';
+}
+
 const defaultChoices = (): DraftChoices => ({ locks: {}, maxRows: 96, riskMode: 'auto', risk: 0.7 });
 
 const emptyDraft = (): GameDraft => ({

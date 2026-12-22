@@ -1,13 +1,14 @@
 <div class="stack">
 
   <section class="page-head">
-    <div>
-      <p class="eyebrow">Aktuell omgång</p>
-      <h1>{{ gameLabel }}</h1>
-    </div>
-    <app-segmented [options]="gameOptions" [value]="selectedGame"
-                   (valueChange)="onGameChange($any($event))" ariaLabel="Välj spel" />
+    <h1>{{ gameLabel }}</h1>
+    @if (draw) {
+      <p class="round-info">Omgång {{ draw.drawNumber }}<br>
+        {{ isClosed ? 'har stängt' : 'stänger ' + (draw.closeTime | date:'EEE HH.mm':'':'sv') }}</p>
+    }
   </section>
+  <app-segmented class="games" [options]="gameOptions" [value]="selectedGame"
+                 (valueChange)="onGameChange($any($event))" ariaLabel="Välj spel" />
 
   @if (loading && !draw) {
     <div class="loading">
@@ -17,95 +18,188 @@
   }
 
   @if (draw) {
-    <!-- Hero med nyckeltal -->
-    <section class="panel hero">
-      <div class="hero-top">
-        <div>
-          <p class="eyebrow faint">Omgång</p>
-          <div class="hero-number">{{ draw.drawNumber }}</div>
-        </div>
-        <span class="countdown" [class.closed]="isClosed">
-          <span class="dot"></span>{{ countdown }}
-        </span>
-      </div>
+    <nav class="views" aria-label="Välj vy">
+      @for (v of views; track v.nr) {
+        <button type="button" [class.active]="view === v.nr" [attr.aria-current]="view === v.nr ? 'page' : null"
+                (click)="setView(v.nr)"><span class="nr">{{ v.nr }}</span> {{ v.label }}</button>
+      }
+    </nav>
 
-      <div class="kpis">
-        <div class="kpi hl wide">
-          <span class="kpi-label">Omsättning</span>
-          <span class="kpi-value grad">{{ formatSek(draw.turnover ?? draw.jackpot) }}</span>
-        </div>
-        @if (draw.jackpotAmount) {
-          <div class="kpi">
-            <span class="kpi-label">Jackpot</span>
-            <span class="kpi-value">{{ formatSek(draw.jackpotAmount) }}</span>
-          </div>
-        }
-        <div class="kpi">
-          <span class="kpi-label">Sista inlämning</span>
-          <span class="kpi-value sm">{{ draw.closeTime | date:'EEE d MMM, HH:mm':'':'sv' }}</span>
-        </div>
-        <div class="kpi">
-          <span class="kpi-label">Matcher</span>
-          <span class="kpi-value">{{ draw.matches.length }}</span>
-        </div>
-      </div>
+    @if (view !== 379) {
+      <app-draft-status kind="system" [forGame]="selectedGame" [quiet]="true" />
 
-      <div class="refresh-row">
-        <span class="refresh-meta">
-          @if (fetchedAt) { Hämtad {{ fetchedAt | date:'HH:mm' }} · {{ fetchedAgo }} }
-        </span>
-        <button type="button" class="btn btn-ghost btn-sm" (click)="refresh()" [disabled]="loading">
-          <mat-icon [class.spin]="loading">refresh</mat-icon>
-          {{ loading ? 'Hämtar…' : 'Uppdatera' }}
-        </button>
-      </div>
-    </section>
+      @if (system && drafts.systemOutdated(selectedGame)) {
+        <a class="banner" routerLink="/system">Du har ändrat valen sedan systemet byggdes. Bygg om det i System.</a>
+      }
 
-    <!-- Matcher -->
-    <section class="panel">
-      <div class="panel-head">
-        <div>
-          <h2 class="panel-title">Matcher &amp; odds</h2>
-          <p class="panel-sub">
-            Odds och hur folket har spelat. <span class="legend-under">Grön ruta</span> = folket spelar tecknet
-            klart mindre än oddsen antyder.
-          </p>
-        </div>
-      </div>
+      <section class="tv" [attr.aria-label]="view === 377 ? 'Tecken att spela' : 'Chans för varje tecken'">
+        <p class="key">
+          @if (view === 377) {
+            @if (system) {
+              <span>Kryssa i <i>gult</i></span><span>{{ system.suggestion.totalRows | number:'1.0-0':'sv' }} rader</span>
+            } @else {
+              <span>Inget förslag än</span>
+            }
+          } @else {
+            <span>@if (system) { <i>Gult</i> spelas. }{{ ' ' }}Chans i %</span><span class="under-key">Folket missar</span>
+          }
+        </p>
 
-      <div class="list-legend" aria-hidden="true">
-        <span>#</span>
-        <span>Match</span>
-        <span>Start</span>
-        <span class="legend-signs"><span>1</span><span>X</span><span>2</span></span>
-      </div>
-
-      <div class="match-list">
-        @for (m of matches; track m.eventNumber) {
-          <article class="match-row">
-            <span class="match-num">{{ m.eventNumber }}</span>
-            <div class="teams">
-              <span class="team">{{ m.homeTeam }}</span>
-              <span class="team away">{{ m.awayTeam }}</span>
-            </div>
-            <time class="match-time">{{ m.startTime | date:'EEE HH:mm':'':'sv' }}</time>
-
-            <div class="signs3">
-              @for (s of signs; track s) {
-                <div class="sign-cell" [class.under]="isUnder(m, s)" [matTooltip]="signTooltip(m, s)">
-                  <div class="sc-top">
-                    <span class="sc-sign">{{ s }}</span>
-                    <span class="sc-odds">{{ formatOdds(oddsOf(m, s)) }}</span>
+        @if (view === 377) {
+          <ol>
+            @for (r of rows; track r.match.eventNumber) {
+              <li class="row">
+                <span class="nr">{{ r.match.eventNumber }}</span>
+                <span class="pair" [class.long]="isLong(r.match)"><span>{{ r.match.homeTeam }}</span><span class="dash">-</span><span>{{ r.match.awayTeam }}</span></span>
+                <span class="signs" role="img" [attr.aria-label]="system ? 'Spela ' + signsText(r) + (r.locked ? ', låst av dig' : '') : 'Inget förslag'">
+                  @for (b of r.bars; track b.sign) { <b [class.on]="b.played">{{ b.sign }}</b> }
+                </span>
+              </li>
+            }
+          </ol>
+        } @else {
+          <ol>
+            @for (r of rows; track r.match.eventNumber) {
+              <li>
+                <button type="button" class="why" [attr.aria-expanded]="open === r.match.eventNumber" [attr.aria-label]="barsText(r)"
+                        (click)="open = open === r.match.eventNumber ? null : r.match.eventNumber">
+                  <span class="names2"><span><span class="nr">{{ r.match.eventNumber }}</span> {{ r.match.homeTeam }}</span><span>{{ r.match.awayTeam }}</span></span>
+                  @if (r.hasChances) {
+                    <span class="field3">
+                      @for (b of r.bars; track b.sign) {
+                        <span [class.on]="b.played" [class.under]="b.under" [style.flex-grow]="b.chance">{{ b.sign }} {{ b.chance | number:'1.0-0' }}</span>
+                      }
+                    </span>
+                  } @else {
+                    <span class="no-odds">Odds saknas</span>
+                  }
+                </button>
+                @if (open === r.match.eventNumber) {
+                  <div class="why-text">
+                    <p>Folket spelar @for (b of r.bars; track b.sign) { <b>{{ b.sign }}</b> {{ formatPercent(b.people) }}{{ $last ? '.' : ', ' }}}</p>
+                    @if (r.analysis?.reasoning) { <p>{{ r.analysis?.reasoning }}</p> }
+                    @else if (!r.analysis) { <p>Chansen är räknad på oddsen. Motiveringen kommer när du ber om ett förslag.</p> }
                   </div>
-                  <div class="meter"><i [style.width.%]="publicOf(m, s)"></i></div>
-                  <span class="sc-public">{{ formatPercent(publicOf(m, s)) }} folket</span>
-                </div>
-              }
-            </div>
-          </article>
+                }
+              </li>
+            }
+          </ol>
         }
-      </div>
-    </section>
+
+        <div class="act">
+          @if (isClosed) {
+            <p class="note">Omgången har stängt. Nästa visas här när Svenska Spel öppnar den.</p>
+          } @else if (draft.optimizing) {
+            <p class="note" role="status">Räknar fram ett förslag. Det kan ta 10–30 sekunder.</p>
+          } @else if (system) {
+            @if (handinRecord?.playedAt) {
+              <p class="note good">Markerat som spelat.</p>
+            } @else {
+              <button type="button" class="btn btn-primary go" (click)="startHandin()">
+                <span>@if (handinRecord; as h) { Fortsätt, {{ h.ticked.length }} av {{ h.selections.length }} klara } @else { Mata in kupongen }</span>
+                <span>{{ system.suggestion.costSek | number:'1.0-0':'sv' }} kr</span>
+              </button>
+            }
+          } @else {
+            <button type="button" class="btn btn-primary go" (click)="suggest()" aria-describedby="suggest-note">
+              <span>Ge mig ett förslag</span><span>max {{ draft.choices.maxRows * (draw.rowPrice || 1) | number:'1.0-0':'sv' }} kr</span>
+            </button>
+            <p class="note" id="suggest-note">
+              {{ drafts.claudeLikelyCached(selectedGame)
+                ? 'Använder normalt Claude-analysen från den senaste halvtimmen.'
+                : 'Gör en ny Claude-analys, som kostar pengar.' }}
+              <a routerLink="/system">Ändra insats och risk</a>
+            </p>
+          }
+        </div>
+      </section>
+    } @else {
+      <!-- Hero med nyckeltal -->
+      <section class="panel hero">
+        <div class="hero-top">
+          <span class="countdown" [class.closed]="isClosed">
+            <span class="dot"></span>{{ countdown }}
+          </span>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi hl wide">
+            <span class="kpi-label">Omsättning</span>
+            <span class="kpi-value grad">{{ formatSek(draw.turnover ?? draw.jackpot) }}</span>
+          </div>
+          @if (draw.jackpotAmount) {
+            <div class="kpi">
+              <span class="kpi-label">Jackpot</span>
+              <span class="kpi-value">{{ formatSek(draw.jackpotAmount) }}</span>
+            </div>
+          }
+          <div class="kpi">
+            <span class="kpi-label">Sista inlämning</span>
+            <span class="kpi-value sm">{{ draw.closeTime | date:'EEE d MMM, HH:mm':'':'sv' }}</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Matcher</span>
+            <span class="kpi-value">{{ draw.matches.length }}</span>
+          </div>
+        </div>
+
+        <div class="refresh-row">
+          <span class="refresh-meta">
+            @if (fetchedAt) { Hämtad {{ fetchedAt | date:'HH:mm' }} · {{ fetchedAgo }} }
+          </span>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="refresh()" [disabled]="loading">
+            <mat-icon [class.spin]="loading">refresh</mat-icon>
+            {{ loading ? 'Hämtar…' : 'Uppdatera' }}
+          </button>
+        </div>
+      </section>
+
+      <!-- Matcher -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Matcher &amp; odds</h2>
+            <p class="panel-sub">
+              Odds och hur folket har spelat. <span class="legend-under">Grön ruta</span> = folket spelar tecknet
+              klart mindre än oddsen antyder.
+            </p>
+          </div>
+        </div>
+
+        <div class="list-legend" aria-hidden="true">
+          <span>#</span>
+          <span>Match</span>
+          <span>Start</span>
+          <span class="legend-signs"><span>1</span><span>X</span><span>2</span></span>
+        </div>
+
+        <div class="match-list">
+          @for (m of matches; track m.eventNumber) {
+            <article class="match-row">
+              <span class="match-num">{{ m.eventNumber }}</span>
+              <div class="teams">
+                <span class="team">{{ m.homeTeam }}</span>
+                <span class="team away">{{ m.awayTeam }}</span>
+              </div>
+              <time class="match-time">{{ m.startTime | date:'EEE HH:mm':'':'sv' }}</time>
+
+              <div class="signs3">
+                @for (s of signs; track s) {
+                  <div class="sign-cell" [class.under]="isUnder(m, s)" [matTooltip]="signTooltip(m, s)">
+                    <div class="sc-top">
+                      <span class="sc-sign">{{ s }}</span>
+                      <span class="sc-odds">{{ formatOdds(oddsOf(m, s)) }}</span>
+                    </div>
+                    <div class="meter"><i [style.width.%]="publicOf(m, s)"></i></div>
+                    <span class="sc-public">{{ formatPercent(publicOf(m, s)) }} folket</span>
+                  </div>
+                }
+              </div>
+            </article>
+          }
+        </div>
+      </section>
+    }
   }
 
   @if (!loading && !draw) {

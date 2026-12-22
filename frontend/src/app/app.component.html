@@ -1,12 +1,13 @@
 <header class="topbar">
   <a class="brand" routerLink="/draws" aria-label="PoolSpel – startsida">
-    <span class="brand-mark">13</span>
-    <span class="brand-name">Pool<span>Spel</span></span>
+    <span class="brand-mark" aria-hidden="true">{{ page }}</span>
+    <span class="brand-name">PoolSpel</span>
   </a>
+  <time class="tv-clock">{{ clock.now | date:'EEE d MMM HH:mm':'':'sv' }}</time>
 
   <nav class="topnav" aria-label="Huvudmeny">
     @for (item of nav; track item.path) {
-      <a [routerLink]="item.path" routerLinkActive="active">
+      <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">
         <mat-icon>{{ item.icon }}</mat-icon>
         {{ item.label }}
       </a>
@@ -22,8 +23,7 @@
 <!-- Flikrad i botten på mobil -->
 <nav class="tabbar" aria-label="Huvudmeny">
   @for (item of nav; track item.path) {
-    <a [routerLink]="item.path" routerLinkActive="active">
-      <span class="tab-icon"><mat-icon>{{ item.icon }}</mat-icon></span>
+    <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">
       <span class="tab-label">{{ item.short }}</span>
     </a>
   }

@@ -1,7 +1,7 @@
 .handin { max-width: 560px; margin: 0 auto; gap: 12px; }
 
 .head {
-  h1 { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.03em; }
+  h1 { margin: 0; font-size: 2.4rem; }
   .eyebrow { margin-bottom: 2px; }
   .control-note { margin: 2px 0 0; overflow-wrap: anywhere; }
 }
@@ -26,7 +26,7 @@ li {
 }
 
 .line { display: flex; align-items: center; gap: 10px; }
-.names { flex: 1; min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
+.names { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 .big {
   display: grid;
@@ -38,7 +38,7 @@ li {
   .cs:not(.on) { border-style: dashed; background: none; font-size: 1rem; font-weight: 500; }
 }
 
-.tick { min-height: 56px; border-radius: 12px; }
+.tick { min-height: 56px; border-radius: 0; }
 
 .nav {
   display: flex;
@@ -73,7 +73,7 @@ li {
     min-height: 44px;
     padding: 0;
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: 0;
     background: none;
     color: var(--text-2);
     font: inherit;

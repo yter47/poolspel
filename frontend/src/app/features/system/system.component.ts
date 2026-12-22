@@ -8,7 +8,7 @@ import { MatSliderModule } from '@angular/material/slider';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { HandinService } from '../../core/services/handin.service';
-import { MAX_ROWS, RoundChangedError, RoundDraftService } from '../../core/services/round-draft.service';
+import { MAX_ROWS, RoundDraftService, optimizeErrorText } from '../../core/services/round-draft.service';
 import { SystemSaveService } from '../../core/services/system-save.service';
 import { GameDraft, HandinRecord } from '../../core/models/round-draft.model';
 import { SystemSuggestion, MatchAnalysis } from '../../core/models/system.model';
@@ -199,14 +199,7 @@ export class SystemComponent implements OnInit {
         this.snackBar.open(`System optimerat – ${suggestion.totalRows} rader${note}`, 'Stäng', { duration: 4000 });
       },
       error: (err) => {
-        const msg = err instanceof RoundChangedError
-          ? 'Omgången har bytts, så låsta tecken från den förra gäller inte. Kontrollera valen och optimera igen.'
-          : err.status === 504
-            ? 'Optimeringen tog för lång tid – försök igen'
-            : err.status === 404 && typeof err.error === 'string'
-              ? err.error
-              : 'Kunde inte optimera systemet.';
-        this.snackBar.open(msg, 'Stäng', { duration: 8000, panelClass: ['snack-error'] });
+        this.snackBar.open(optimizeErrorText(err), 'Stäng', { duration: 8000, panelClass: ['snack-error'] });
       }
     });
   }

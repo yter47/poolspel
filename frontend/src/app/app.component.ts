@@ -2,8 +2,10 @@ import { Component, inject } from '@angular/core';
 import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { filter } from 'rxjs';
-import { RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
+import { DatePipe } from '@angular/common';
+import { NavigationEnd, Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { MatIconModule, MatIconRegistry } from '@angular/material/icon';
+import { ClockService } from './core/services/clock.service';
 import { HandinResumeComponent } from './shared/handin-resume.component';
 
 interface NavItem {
@@ -13,13 +15,21 @@ interface NavItem {
   short: string;
 }
 
+const PAGES: [string, number][] = [
+  ['/analysis', 380], ['/system', 381], ['/lamna-in', 382], ['/mina-system', 383], ['/oddset/dagbok', 391], ['/oddset', 390],
+];
+
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatIconModule, HandinResumeComponent],
+  imports: [DatePipe, RouterOutlet, RouterLink, RouterLinkActive, MatIconModule, HandinResumeComponent],
   templateUrl: './app.component.html',
 })
 export class AppComponent {
+  readonly clock = inject(ClockService);
+  /** Sidnumret uppe till vänster, som på text-tv. */
+  page = 377;
+
   readonly nav: NavItem[] = [
     { path: '/draws', icon: 'sports_soccer', label: 'Omgång', short: 'Omgång' },
     { path: '/analysis', icon: 'insights', label: 'Värdeanalys', short: 'Analys' },
@@ -29,6 +39,11 @@ export class AppComponent {
   ];
 
   constructor() {
+    inject(Router).events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe(e => {
+      const path = e.urlAfterRedirects.split(/[?#]/)[0];
+      this.page = PAGES.find(([prefix]) => path.startsWith(prefix))?.[1] ?? 377;
+    });
+
     // Rundade ikoner passar den mjukare stilen
     inject(MatIconRegistry).setDefaultFontSetClass('material-icons-round');
 
