@@ -34,6 +34,10 @@ public class OddsetClient
     public Task<JsonNode?> GetEventOffersAsync(long eventId) =>
         GetAsync($"betoffer/event/{eventId}.json?{Query}&includeParticipants=true");
 
+    /// <summary>Alla spel för flera matcher hos ett annat bolag på samma plattform (samma id:n som hos Oddset).</summary>
+    public Task<JsonNode?> GetOffersAsync(string operatorKey, IEnumerable<long> eventIds) =>
+        GetAsync($"../{operatorKey}/betoffer/event/{string.Join(',', eventIds)}.json?{Query}&includeParticipants=true");
+
     private async Task<JsonNode?> GetAsync(string url)
     {
         using var res = await _http.GetAsync(url);

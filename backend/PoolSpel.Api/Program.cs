@@ -64,7 +64,11 @@ builder.Services.AddHttpClient<OddsetClient>(client =>
     client.BaseAddress = new Uri(OddsetClient.BaseUrl);
     client.Timeout = TimeSpan.FromSeconds(15);
     client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AutomaticDecompression = System.Net.DecompressionMethods.All, // en match är 380 kB, 30 kB komprimerad
 });
+builder.Services.AddScoped<BookmakerOddsService>();
 
 // Claude via Anthropics officiella SDK (nyckel: Anthropic:ApiKey eller ANTHROPIC_API_KEY)
 builder.Services.AddSingleton<ClaudeClient>();

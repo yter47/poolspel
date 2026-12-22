@@ -11,12 +11,27 @@
     </div>
   </section>
 
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2 class="panel-title">Spelbolag</h2>
+        <p class="panel-sub">Vilket bolags odds appen räknar med. Alla fem jämförs på varje spel.</p>
+      </div>
+    </div>
+    <div class="chips" role="group" aria-label="Spelbolag">
+      @for (b of bookmakers; track b.key) {
+        <button class="chip-btn" [class.active]="state.bookmaker === b.key" (click)="state.bookmaker = b.key"
+                [attr.aria-pressed]="state.bookmaker === b.key">{{ b.label }}</button>
+      }
+    </div>
+  </section>
+
   <!-- Värdesökning över ligor och period -->
   <section class="panel">
     <div class="panel-head">
       <div>
         <h2 class="panel-title">Hitta värde</h2>
-        <p class="panel-sub">Söker igenom alla matcher i perioden och visar spel där Oddset betalar mer än börsens rättvisa pris.</p>
+        <p class="panel-sub">Söker igenom alla matcher i perioden och visar spel där {{ bookmakerName }} betalar mer än börsens rättvisa pris.</p>
       </div>
     </div>
 
@@ -78,7 +93,7 @@
 
     @if (scanning) {
       <div class="loading"><mat-spinner diameter="32" />
-        <span>Hämtar matcher, Oddsets spel och börsodds…<br><span class="faint">Brukar ta 10–30 sekunder.</span></span>
+        <span>Hämtar matcher, bolagens odds och börsodds…<br><span class="faint">Brukar ta 10–30 sekunder.</span></span>
       </div>
     }
     @if (!scanning && state.scan; as scan) {
@@ -87,6 +102,7 @@
         <span>
           {{ scan.matchesScanned }} matcher genomsökta@if (scan.matchesInPeriod > scan.matchesScanned) { (av {{ scan.matchesInPeriod }} – korta perioden för att få med alla)},
           börsodds för {{ scanSharpCount }}. {{ scanBets.length }} plusspel i {{ scanMatchesWithValue }} matcher.
+          @if (missingBookmakers(scan.analyses); as m) { <br><span class="faint">Odds saknas från: {{ m }}</span> }
         </span>
       </p>
 
@@ -108,6 +124,7 @@
                 } @else {
                   <small>{{ v.selection.market }} · Oddset {{ pct(v.selection.marketProbability) }} · bara modell</small>
                 }
+                <small class="price-line">{{ priceLine(v.selection) }}</small>
               </span>
               <span class="num">{{ odds(v.selection.odds) }}</span>
               <span class="num">{{ pct(v.selection.probability) }}</span>
@@ -130,7 +147,7 @@
           </button>
         }
       } @else if (scan.matchesScanned > 0) {
-        <p class="hint">Inga plusspel bland de valda speltyperna – Oddset betalar inte mer än börsens pris för något spel. Det är vanligt; prova fler ligor eller en längre period.</p>
+        <p class="hint">Inga plusspel bland de valda speltyperna – {{ bookmakerPaysNoMore }} än börsens pris för något spel. Det är vanligt; prova fler ligor eller en längre period.</p>
       }
       @if (scanHiddenLongshots > 0 || showLongshots) {
         <button class="btn btn-ghost btn-sm alt-toggle" (click)="showLongshots = !showLongshots">
@@ -161,7 +178,7 @@
           <p class="hint">Brukar ta 30–90 sekunder.</p>
         }
       }
-      <p class="hint">Tryck på ett spel för att lägga det på kupongen nedan. Odds rör sig – kolla att Oddsets odds finns kvar innan du spelar.</p>
+      <p class="hint">Tryck på ett spel för att lägga det på kupongen nedan. Odds rör sig – kolla att oddset finns kvar hos bolaget innan du spelar.</p>
     }
   </section>
 
@@ -285,9 +302,9 @@
         <div>
           <h2 class="panel-title">Plusspel</h2>
           @if (sharpInfo?.covered) {
-            <p class="panel-sub">Spel där Oddset betalar mer än {{ sharpInfo!.source }}s rättvisa pris. Tryck för att lägga på kupongen.</p>
+            <p class="panel-sub">Spel där {{ bookmakerName }} betalar mer än {{ sharpInfo!.source }}s rättvisa pris. Tryck för att lägga på kupongen.</p>
           } @else {
-            <p class="panel-sub">Spel där vår bedömning är högre än Oddsets. Tryck för att lägga på kupongen.</p>
+            <p class="panel-sub">Spel där vår bedömning är högre än oddset kräver. Tryck för att lägga på kupongen.</p>
           }
         </div>
       </div>
@@ -298,6 +315,7 @@
           <span>
             Börsodds för {{ si.covered }} av {{ si.total }} matcher@if (si.updated) {, uppdaterade {{ si.updated }}}@if (state.sharpRemaining !== null) { · {{ state.sharpRemaining }} anrop kvar i månaden}.
             @for (m of si.missing; track m) { <br><span class="faint">Saknas: {{ m }}</span> }
+            @if (missingBookmakers(state.analyses); as m) { <br><span class="faint">Odds saknas från: {{ m }}</span> }
           </span>
         </p>
       }
@@ -315,6 +333,7 @@
                 } @else {
                   <small>Oddset {{ pct(v.selection.marketProbability) }} · modell {{ pct(v.selection.modelProbability) }} · bara modell</small>
                 }
+                <small class="price-line">{{ priceLine(v.selection) }}</small>
               </span>
               <span class="num">{{ odds(v.selection.odds) }}</span>
               <span class="num">{{ pct(v.selection.probability) }}</span>
@@ -324,9 +343,9 @@
         </div>
       } @else {
         @if (sharpInfo?.covered) {
-          <p class="hint">Inga plusspel just nu – Oddset betalar inte mer än börsens rättvisa pris för något av spelen. Det är det vanliga; prova fler matcher eller närmare avspark.</p>
+          <p class="hint">Inga plusspel just nu – {{ bookmakerPaysNoMore }} än börsens rättvisa pris för något av spelen. Det är det vanliga; prova fler matcher eller närmare avspark.</p>
         } @else {
-          <p class="hint">Inga spel med positivt värde bland de valda speltyperna – utan börsodds äter Oddsets marginal upp värdet.</p>
+          <p class="hint">Inga spel med positivt värde bland de valda speltyperna – utan börsodds äter bolagets marginal upp värdet.</p>
         }
       }
 
@@ -337,9 +356,9 @@
         </button>
       }
       <p class="hint">
-        Plus mot börsen betyder att Oddset betalar mer än det marginalfria priset på Betfair-börsen eller Pinnacle –
+        Plus mot börsen betyder att bolaget betalar mer än det marginalfria priset på Betfair-börsen eller Pinnacle –
         det mest pålitliga tecknet på värde. Vinsten syns först över många spel, och oddsen rör sig: kolla att
-        Oddsets odds finns kvar innan du spelar. Rader märkta "bara modell" (hörnor, kort, skott) är osäkrare.
+        oddset finns kvar innan du spelar. Rader märkta "bara modell" (hörnor, kort, skott) är osäkrare.
       </p>
     </section>
   }
@@ -371,8 +390,9 @@
                   <span class="bp-market">{{ l.selection.market }}</span>
                   <span class="bp-label">{{ l.selection.label }}</span>
                 </div>
-                <span class="bp-odds">{{ odds(l.selection.odds) }}</span>
+                <span class="bp-odds">{{ l.missing ? '–' : odds(l.selection.odds) }}</span>
               </div>
+              <p class="price-line">{{ priceLine(l.selection) }}</p>
 
               <div class="tags">
                 @if (l.fromClaude) {
@@ -389,8 +409,12 @@
                 <span class="tag" matTooltip="Vår chans att spelet går in. Oddset: {{ pct(l.selection.marketProbability) }}">
                   Chans {{ pct(l.probability) }}
                 </span>
-                <span class="tag" [class.good]="l.ev > 0.005" [class.bad]="l.ev < -0.05"
-                      matTooltip="Förväntad avkastning per insatt krona">Värde {{ ev(l.ev) }}</span>
+                @if (l.missing) {
+                  <span class="tag warn">Finns inte hos {{ bookmakerName }}</span>
+                } @else {
+                  <span class="tag" [class.good]="l.ev > 0.005" [class.bad]="l.ev < -0.05"
+                        matTooltip="Förväntad avkastning per insatt krona">Värde {{ ev(l.ev) }}</span>
+                }
               </div>
 
               @if (a.pick && isChosen(a, a.pick.selection) && a.pick.reasoning) {
@@ -417,6 +441,7 @@
                       <span class="alt-name">
                         <small>{{ s.market }}@if (isPick(a, s)) { · <b class="ai-mark">{{ a.pick!.source === 'claude' ? 'Claudes val' : 'Modellens val' }}</b>}</small>
                         {{ s.label }}
+                        <small class="price-line">{{ priceLine(s) }}</small>
                       </span>
                       <span class="num">{{ odds(s.odds) }}</span>
                       <span class="num">{{ pct(s.probability) }}</span>
@@ -424,13 +449,14 @@
                     </button>
                   }
                 }
-                @if (a.scorers.length > 0) {
+                @if (state.view(a).scorers.length > 0) {
                   <div class="alt-section">Målskyttar</div>
-                  @for (s of a.scorers; track s.id) {
+                  @for (s of state.view(a).scorers; track s.id) {
                     <button type="button" class="alt-row" [class.chosen]="isChosen(a, s)" (click)="choose(a, s)">
                       <span class="alt-name">
                         @if (isPick(a, s)) { <small><b class="ai-mark">{{ a.pick!.source === 'claude' ? 'Claudes val' : 'Modellens val' }}</b></small> }
                         {{ s.label }}
+                        <small class="price-line">{{ priceLine(s) }}</small>
                       </span>
                       <span class="num">{{ odds(s.odds) }}</span>
                       <span class="num">{{ pct(s.probability) }}</span>
@@ -507,6 +533,23 @@
               </div>
             </div>
 
+            <div class="offer-list" role="group" aria-label="Kupongen hos varje bolag">
+              <div class="offer-row offer-legend"><span>Bolag</span><span>Max vinst</span><span>Förväntat</span></div>
+              @for (o of couponOffers; track o.key) {
+                <button type="button" class="offer-row" [class.chosen]="o.key === couponOffer.key" (click)="state.bookmaker = o.key"
+                        [attr.aria-pressed]="o.key === couponOffer.key">
+                  <span>{{ o.label }}@if (o.key === couponOffer.key) {&ngsp;<small>räknas här</small>}</span>
+                  @if (o.summary; as os) {
+                    <span class="num">{{ kr(os.maxWin) }}</span>
+                    <span class="num" [class]="evClass(os.totalStake ? os.expectedProfit / os.totalStake : 0)">{{ ev(os.totalStake ? os.expectedProfit / os.totalStake : 0) }}</span>
+                  } @else {
+                    <span class="offer-missing">Saknar {{ o.missing }} av spelen</span>
+                  }
+                </button>
+              }
+            </div>
+            <p class="hint">Alla spel i en kombination måste läggas hos samma bolag.</p>
+
             <button class="btn btn-ghost btn-sm rows-toggle" (click)="showRows = !showRows">
               <mat-icon>{{ showRows ? 'expand_less' : 'list' }}</mat-icon>
               {{ showRows ? 'Dölj rader' : 'Visa rader' }}
@@ -530,10 +573,12 @@
               </div>
             }
           }
+        } @else {
+          <p class="hint">{{ couponOffer.label }} har inte alla spelen på kupongen. Byt spel eller välj ett annat bolag högst upp.</p>
         }
 
         <p class="hint">
-          Appen lägger inga spel. Lägg kupongen själv på Oddset hos Svenska Spel – oddsen kan ha ändrats sedan de hämtades.
+          Appen lägger inga spel. Lägg kupongen själv hos {{ couponOffer.label }} – oddsen kan ha ändrats sedan de hämtades.
           Förväntat värde är en uppskattning; spelbolagets marginal gör att de flesta spel är negativa i längden.
           Spela med pengar du har råd att förlora.
         </p>

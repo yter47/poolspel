@@ -23,7 +23,8 @@ namespace PoolSpel.Api.Services;
 ///   4. Val – Claude väljer ett spel per match ur kandidaterna, med motivering.
 ///      Utan Claude väljs utfallet med högst förväntat värde bland rimliga chanser.
 ///
-/// Appen lägger inga spel – kupongen byggs här och spelas hos Svenska Spel.
+/// Oddset är grunden för bedömningen. Odds från fler bolag (BookmakerOddsService) läggs till per spel.
+/// Appen lägger inga spel – kupongen byggs här och spelas hos spelbolaget.
 /// </summary>
 public partial class OddsetService : IOddsetService
 {
@@ -68,6 +69,7 @@ public partial class OddsetService : IOddsetService
 
     private readonly OddsetClient _client;
     private readonly SharpOddsService _sharp;
+    private readonly BookmakerOddsService _bookmakers;
     private readonly IFootballStatsService _stats;
     private readonly IPoissonService _poisson;
     private readonly ClaudeClient _claude;
@@ -85,8 +87,10 @@ public partial class OddsetService : IOddsetService
 
     public OddsetService(
         OddsetClient client, IFootballStatsService stats, IPoissonService poisson, ClaudeClient claude,
-        IMemoryCache cache, IConfiguration configuration, ILogger<OddsetService> logger, SharpOddsService sharp)
+        IMemoryCache cache, IConfiguration configuration, ILogger<OddsetService> logger, SharpOddsService sharp,
+        BookmakerOddsService bookmakers)
     {
+        _bookmakers = bookmakers;
         _sharp = sharp;
         _client = client;
         _stats = stats;
@@ -261,11 +265,11 @@ public partial class OddsetService : IOddsetService
 
     public Task<List<OddsetMatchAnalysis>> AnalyzeAsync(
         IReadOnlyList<long> eventIds, bool includeStats, IReadOnlyCollection<string>? betTypes = null,
-        bool useClaude = true)
+        bool useClaude = true, string? bookmaker = null)
     {
         var allowed = betTypes?.Where(t => BetTypes.Contains(t)).ToHashSet() ?? [];
         if (allowed.Count == 0) allowed = [.. BetTypes];
-        return AnalyzeCoreAsync(eventIds.Distinct().Take(MaxEvents).ToList(), includeStats, allowed, useClaude);
+        return AnalyzeCoreAsync(eventIds.Distinct().Take(MaxEvents).ToList(), includeStats, allowed, useClaude, bookmaker);
     }
 
     public async Task<OddsetScanResult> ScanAsync(IReadOnlyList<string> paths, DateTime from, DateTime to)
@@ -295,8 +299,9 @@ public partial class OddsetService : IOddsetService
     }
 
     private async Task<List<OddsetMatchAnalysis>> AnalyzeCoreAsync(
-        List<long> ids, bool includeStats, HashSet<string> allowed, bool useClaude)
+        List<long> ids, bool includeStats, HashSet<string> allowed, bool useClaude, string? bookmaker = null)
     {
+        var pricesTask = _bookmakers.GetAsync(ids);
         var loaded = await Task.WhenAll(ids.Select(async id =>
         {
             await EventThrottle.WaitAsync();
@@ -338,9 +343,11 @@ public partial class OddsetService : IOddsetService
             sharpList.Add((prices, prices is null ? _sharp.Status.Message : null));
         }
 
-        var prepared = events.Select((e, i) => Prepare(e.Info, e.Offers, statsList[i], sharpList[i].Prices)).ToList();
+        var bookmakerOdds = await pricesTask;
+        var prepared = events.Select((e, i) =>
+            Prepare(e.Info, e.Offers, statsList[i], sharpList[i].Prices, bookmakerOdds.GetValueOrDefault(e.Info.Id))).ToList();
         Dictionary<long, ClaudePick> claudePicks = [];
-        if (useClaude) claudePicks = await GetClaudePicksAsync(prepared, allowed);
+        if (useClaude) claudePicks = await GetClaudePicksAsync(prepared, allowed, bookmaker);
         else ClaudeStatus = "off";
 
         return prepared.Select(p => new OddsetMatchAnalysis(
@@ -349,9 +356,11 @@ public partial class OddsetService : IOddsetService
             p.Model?.LambdaHome, p.Model?.LambdaAway,
             p.Stats?.Strength?.DataSource,
             p.Candidates, p.Scorers,
-            FinalPick(p, claudePicks.GetValueOrDefault(p.Event.Id), allowed),
+            FinalPick(p, claudePicks.GetValueOrDefault(p.Event.Id), allowed, bookmaker),
             p.Sharp?.Source, p.Sharp?.UpdatedAt,
-            _sharp.Status.Configured ? sharpList[prepared.IndexOf(p)].Note : null)).ToList();
+            _sharp.Status.Configured ? sharpList[prepared.IndexOf(p)].Note : null,
+            MissingBookmakers: BookmakerOddsService.Operators.Keys
+                .Where(b => bookmakerOdds.GetValueOrDefault(p.Event.Id)?.ContainsKey(b) != true).ToList())).ToList();
     }
 
     private async Task<(EventInfo Info, List<Offer> Offers)?> LoadEventAsync(long id)
@@ -405,7 +414,8 @@ public partial class OddsetService : IOddsetService
         return data;
     }
 
-    private Prepared Prepare(EventInfo ev, List<Offer> offers, MatchStats? stats, SharpPrices? sharp = null)
+    private Prepared Prepare(EventInfo ev, List<Offer> offers, MatchStats? stats, SharpPrices? sharp = null,
+        Dictionary<string, Dictionary<long, BookmakerOutcome>>? bookmakers = null)
     {
         var model = _poisson.Calculate(stats?.Strength);
         var modelMatrix = model is null ? null : GoalModel.ScoreMatrix(model.LambdaHome, model.LambdaAway, _rho);
@@ -565,17 +575,19 @@ public partial class OddsetService : IOddsetService
 
         AddCountSelections(ev, offers, stats?.Counts, selections);
 
+        selections = WithPrices(selections, offers, bookmakers);
+
         // Bästa värdena per speltyp, så att varje typ har alternativ även när en annan dominerar
         var candidates = selections
             .Where(s => (double)s.Odds >= MinOdds && (double)s.Odds <= MaxOdds)
             .GroupBy(BetType)
-            .SelectMany(g => g.OrderByDescending(s => s.Ev).Take(CandidatesPerType))
-            .OrderByDescending(s => s.Ev)
+            .SelectMany(g => g.OrderByDescending(BookmakerOddsService.BestEv).Take(CandidatesPerType))
+            .OrderByDescending(BookmakerOddsService.BestEv)
             .ToList();
         foreach (var s in selections.Where(s => s.Market == "Fulltid" && !candidates.Contains(s)))
             candidates.Add(s);
 
-        var scorers = BuildScorers(ev, offers, lm, um, lb, ub, model);
+        var scorers = WithPrices(BuildScorers(ev, offers, lm, um, lb, ub, model), offers, bookmakers);
 
         return new Prepared(ev, stats, model, sharp, lb, ub, candidates, scorers);
     }
@@ -773,6 +785,31 @@ public partial class OddsetService : IOddsetService
         return result.OrderByDescending(s => s.Probability).Take(ScorersPerMatch).ToList();
     }
 
+    /// <summary>
+    /// Lägger till de andra bolagens odds på varje spel. Utfallets id är detsamma hos alla, men typ, linje
+    /// och spelare kontrolleras också – hellre ett saknat pris än ett pris för fel spel.
+    /// </summary>
+    private static List<OddsetSelection> WithPrices(List<OddsetSelection> selections, List<Offer> offers,
+        Dictionary<string, Dictionary<long, BookmakerOutcome>>? bookmakers)
+    {
+        var own = new Dictionary<string, (Offer Offer, Outcome Outcome)>();
+        foreach (var offer in offers)
+            foreach (var o in offer.Outcomes)
+                own[$"{offer.Id}:{o.Id}"] = (offer, o);
+
+        return selections.Select(s =>
+        {
+            var prices = new List<BookmakerPrice> { new(BookmakerOddsService.Oddset, s.Odds, s.Ev) };
+            if (own.TryGetValue(s.Id, out var mine))
+                foreach (var (bookmaker, outcomes) in bookmakers ?? [])
+                    if (outcomes.TryGetValue(mine.Outcome.Id, out var theirs)
+                        && theirs.CriterionId == mine.Offer.CriterionId && theirs.Type == mine.Outcome.Type
+                        && theirs.Line == mine.Outcome.Line && theirs.Participant == mine.Outcome.Participant)
+                        prices.Add(new(bookmaker, (decimal)theirs.Odds, BookmakerOddsService.EvAt(s, theirs.Odds)));
+            return s with { Prices = prices };
+        }).ToList();
+    }
+
     private static (double Line, Outcome Over)? OverOnly(Offer offer)
     {
         if (offer.Outcomes.Count != 1) return null;
@@ -806,12 +843,16 @@ public partial class OddsetService : IOddsetService
 
     private record ClaudePick(string SelectionId, double ProbabilityPct, string Confidence, string Reasoning);
 
-    private static List<OddsetSelection> Allowed(Prepared p, HashSet<string> allowed) =>
-        p.Candidates.Concat(p.Scorers).Where(s => allowed.Contains(BetType(s))).ToList();
+    /// <summary>Tillåtna spel med valt bolags odds. Spel som bolaget saknar tas inte med.</summary>
+    private static List<OddsetSelection> Allowed(Prepared p, HashSet<string> allowed, string? bookmaker) =>
+        AtBookmaker(p.Candidates.Concat(p.Scorers), bookmaker).Where(s => allowed.Contains(BetType(s))).ToList();
 
-    private OddsetPick? FinalPick(Prepared p, ClaudePick? claude, HashSet<string> allowed)
+    private static IEnumerable<OddsetSelection> AtBookmaker(IEnumerable<OddsetSelection> list, string? bookmaker) =>
+        list.Select(s => BookmakerOddsService.At(s, bookmaker)).OfType<OddsetSelection>();
+
+    private OddsetPick? FinalPick(Prepared p, ClaudePick? claude, HashSet<string> allowed, string? bookmaker)
     {
-        var all = Allowed(p, allowed);
+        var all = Allowed(p, allowed, bookmaker);
         if (all.Count == 0) return null;
 
         if (claude is not null && all.FirstOrDefault(s => s.Id == claude.SelectionId) is { } chosen)
@@ -847,16 +888,17 @@ public partial class OddsetService : IOddsetService
         return new OddsetPick(pick, "model", pick.Probability, pick.Ev, confidence, reasoning);
     }
 
-    private async Task<Dictionary<long, ClaudePick>> GetClaudePicksAsync(List<Prepared> matches, HashSet<string> allowed)
+    private async Task<Dictionary<long, ClaudePick>> GetClaudePicksAsync(
+        List<Prepared> matches, HashSet<string> allowed, string? bookmaker)
     {
-        var usable = matches.Where(m => Allowed(m, allowed).Count > 0).ToList();
+        var usable = matches.Where(m => Allowed(m, allowed, bookmaker).Count > 0).ToList();
         if (!_useClaude || !_claude.IsConfigured || usable.Count == 0)
         {
             ClaudeStatus = "off";
             return [];
         }
 
-        var key = $"oddset_claude_{string.Join(",", usable.Select(m => m.Event.Id).Order())}_{usable.Count(m => m.Stats is not null)}_{string.Join("+", allowed.Order())}";
+        var key = $"oddset_claude_{string.Join(",", usable.Select(m => m.Event.Id).Order())}_{usable.Count(m => m.Stats is not null)}_{string.Join("+", allowed.Order())}_{bookmaker ?? BookmakerOddsService.Best}";
         if (_cache.TryGetValue(key, out Dictionary<long, ClaudePick>? cached) && cached is not null)
         {
             ClaudeStatus = "ok";
@@ -865,7 +907,7 @@ public partial class OddsetService : IOddsetService
 
         try
         {
-            var json = await _claude.GetStructuredJsonAsync(SystemPrompt, BuildPrompt(usable, allowed), PickSchema);
+            var json = await _claude.GetStructuredJsonAsync(SystemPrompt, BuildPrompt(usable, allowed, bookmaker), PickSchema);
             if (json is null)
             {
                 ClaudeStatus = "refused";
@@ -899,13 +941,14 @@ public partial class OddsetService : IOddsetService
 
     private const string SystemPrompt = """
         Du är en erfaren och disciplinerad fotbollsanalytiker som hjälper till att välja spel på Oddset (Svenska Spel).
-        För varje match får du spelbara utfall med Oddsets odds och tre sannolikheter i procent:
+        För varje match får du spelbara utfall med odds (hos det spelbolag användaren valt, eller det högsta av flera)
+        och tre sannolikheter i procent:
         - oddset: Oddsets egen bedömning med marginalen borttagen. Marknaden är i regel effektiv.
         - model: en Dixon-Coles-modell på xG/mål och ligasnitt (saknas om statistik inte fanns).
         - sharp: Betfair-börsens eller Pinnacles pris utan marginal (bara för vissa spel). Skarpa marknader har visat sig
           stämma med utfallen bättre än både Oddset och modellen.
         - ours: sharp när det finns, annars Oddsets bedömning. ev = förväntad avkastning i procent med ours.
-          Positivt ev mot sharp är det mest pålitliga värdet; utan sharp är ev i regel negativt (Oddsets marginal).
+          Positivt ev mot sharp är det mest pålitliga värdet; utan sharp är ev i regel negativt (bolagets marginal).
         Välj exakt ett spel per match: det du tror ger bäst långsiktigt värde med en rimlig träffchans.
         Undvik skrällar under cirka 25 % chans om inte underlaget är tydligt. Modellen vägs inte in i ours: i backtest över
         10 000 matcher förbättrade den inte marknadens sannolikheter. Använd den bara som bakgrund.
@@ -918,7 +961,7 @@ public partial class OddsetService : IOddsetService
         avstängningar eller form som inte finns i underlaget, och lita inte på minnet om vilka som spelar i vilket lag.
         """;
 
-    private string BuildPrompt(List<Prepared> matches, HashSet<string> allowed)
+    private string BuildPrompt(List<Prepared> matches, HashSet<string> allowed, string? bookmaker)
     {
         static object Sel(OddsetSelection s) => new
         {
@@ -959,13 +1002,13 @@ public partial class OddsetService : IOddsetService
                 expectedCards = Pair(m.Stats.Counts?.Cards),
                 expectedShotsOnTarget = Pair(m.Stats.Counts?.ShotsOnTarget),
             },
-            selections = m.Candidates
+            selections = AtBookmaker(m.Candidates, bookmaker)
                 .Where(s => allowed.Contains(BetType(s)))
                 .GroupBy(BetType)
                 .SelectMany(g => g.Take(PromptSelectionsPerType)
                     .Concat(g.Where(s => s.Market == "Fulltid")).Distinct())
                 .Select(Sel),
-            goalscorers = allowed.Contains("player") ? m.Scorers.Take(10).Select(Sel) : null,
+            goalscorers = allowed.Contains("player") ? AtBookmaker(m.Scorers, bookmaker).Take(10).Select(Sel) : null,
         });
 
         var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions

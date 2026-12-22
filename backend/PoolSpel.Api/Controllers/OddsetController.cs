@@ -42,9 +42,13 @@ public class OddsetController : ControllerBase
         if (request.EventIds.Count > OddsetService.MaxEvents)
             return Task.FromResult<IActionResult>(BadRequest($"Högst {OddsetService.MaxEvents} matcher åt gången."));
 
+        if (!BookmakerOddsService.IsValidChoice(request.Bookmaker))
+            return Task.FromResult<IActionResult>(BadRequest("Okänt spelbolag."));
+
         return Run(async () =>
         {
-            var result = await _oddset.AnalyzeAsync(request.EventIds, request.IncludeStats, request.BetTypes, request.UseClaude);
+            var result = await _oddset.AnalyzeAsync(request.EventIds, request.IncludeStats, request.BetTypes, request.UseClaude,
+                request.Bookmaker);
             Response.Headers["X-Claude-Status"] = _oddset.ClaudeStatus;
             if (_oddset.SharpStatus.Remaining is int left)
                 Response.Headers["X-Sharp-Remaining"] = left.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -115,5 +119,6 @@ public class OddsetController : ControllerBase
     public record ScanRequest(List<string> Paths, DateTime From, DateTime To);
 
     public record AnalyzeRequest(
-        List<long> EventIds, bool IncludeStats = true, List<string>? BetTypes = null, bool UseClaude = true);
+        List<long> EventIds, bool IncludeStats = true, List<string>? BetTypes = null, bool UseClaude = true,
+        string? Bookmaker = null);
 }

@@ -111,7 +111,7 @@ public class NewsCheckService(
 
     private const string ResearchSystem = """
         Du granskar fotbollsspel åt en svensk spelare inför avspark. Varje spel har redan ett
-        rättvist pris från Betfair-börsen (eller Pinnacle), och Oddset betalar lite mer än det.
+        rättvist pris från Betfair-börsen (eller Pinnacle), och spelbolaget betalar lite mer än det.
         Börsens pris är väl kalibrerat och väger redan in allt som var allmänt känt när oddsen sattes.
 
         Din uppgift är INTE att räkna om chanserna. Sök på webben efter konkreta, aktuella nyheter
@@ -148,7 +148,7 @@ public class NewsCheckService(
             {
                 var sharp = b.SharpProbability is { } s ? $"börsens chans {s.ToString("P0", sv)}" : "inget börspris (bara modell)";
                 sb.AppendLine(CultureInfo.InvariantCulture,
-                    $"  Spel b{id}: {b.Market} – {b.Label}, Oddset-odds {b.Odds.ToString("0.00", sv)}, {sharp}, värde {b.Ev.ToString("+0.0%;-0.0%", sv)}");
+                    $"  Spel b{id}: {b.Market} – {b.Label}, odds {b.Odds.ToString("0.00", sv)}, {sharp}, värde {b.Ev.ToString("+0.0%;-0.0%", sv)}");
             }
             sb.AppendLine();
         }
