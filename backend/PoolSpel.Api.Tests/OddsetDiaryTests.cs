@@ -174,13 +174,16 @@ public class SharpOddsFetchTests
     {
         public int Remaining = 400, OddsCalls, FreeCalls;
         public HttpStatusCode Status = HttpStatusCode.OK;
+        public string Body = "[]";
+        public bool Timeout;
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             bool odds = request.RequestUri!.AbsolutePath.EndsWith("/odds");
             if (odds) OddsCalls++; else FreeCalls++;
+            if (Timeout) throw new TaskCanceledException();
             if (odds && Status == HttpStatusCode.OK) Remaining -= 2;
-            var res = new HttpResponseMessage(Status) { Content = new StringContent("[]", Encoding.UTF8, "application/json") };
+            var res = new HttpResponseMessage(Status) { Content = new StringContent(Body, Encoding.UTF8, "application/json") };
             res.Headers.Add("x-requests-remaining", Remaining.ToString());
             res.Headers.Add("x-requests-last", odds && Status == HttpStatusCode.OK ? "2" : "0");
             return Task.FromResult(res);
@@ -220,6 +223,24 @@ public class SharpOddsFetchTests
         Assert.Equal(0, cost);
         Assert.Null((await _sharp.FetchAsync(Epl)).Cost);
         Assert.Equal(1, _api.OddsCalls);
+    }
+
+    [Fact]
+    public async Task UnreadableAnswer_IsAFailureThatStillCosts()
+    {
+        _api.Body = "<html>fel</html>";
+        var (league, cost) = await _sharp.FetchAsync(Epl);
+        Assert.Null(league);
+        Assert.Equal((2, 398), (cost, _sharp.Status.Remaining));
+        Assert.Null((await _sharp.FetchAsync(Epl)).Cost);   // felcachen gäller
+        Assert.Equal(1, _api.OddsCalls);
+    }
+
+    [Fact]
+    public async Task Timeout_CountsAsFullCost()
+    {
+        _api.Timeout = true;
+        Assert.Equal((null, 2), await _sharp.FetchAsync(Epl));
     }
 
     [Fact]

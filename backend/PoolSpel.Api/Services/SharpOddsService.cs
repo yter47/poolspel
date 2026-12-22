@@ -180,7 +180,8 @@ public class SharpOddsService
             {
                 _message = "Börsoddsen gick inte att hämta";
                 _cache.Set(key, (SharpLeague?)null, FailureCache);
-                return (null, cost ?? 0);
+                // Okänd kostnad (t.ex. timeout) räknas som full: servern kan ha tagit betalt
+                return (null, cost ?? CreditsPerFetch);
             }
             var result = new SharpLeague(events.Where(e => e is not null).Select(e => e!).ToList(), Now);
             _cache.Set(key, (SharpLeague?)result, OddsCache);

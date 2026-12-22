@@ -50,10 +50,22 @@ public class ClosingPriceService(
 
         foreach (var league in open.Where(l => SharpOddsService.SportKeys.ContainsKey(l.LeaguePath)).GroupBy(l => l.LeaguePath))
         {
-            if (sharp.Peek(league.Key) is { } known) Apply(league, known);
-            var due = league.Where(IsDue).ToList();
-            if (due.Count > 0) await FetchAsync(league.Key, league.ToList(), due, ct);
-            await db.SaveChangesAsync(ct);
+            try
+            {
+                if (sharp.Peek(league.Key) is { } known) Apply(league, known);
+                // Sparas före en betald hämtning, så att inget annat kan stoppa loggraden om krediterna
+                await db.SaveChangesAsync(ct);
+                var due = league.Where(IsDue).ToList();
+                if (due.Count > 0) await FetchAsync(league.Key, league.ToList(), due, ct);
+                await db.SaveChangesAsync(ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                // T.ex. en kupong som togs bort samtidigt. Släpp ändringarna, så att nästa liga går att spara.
+                logger.LogWarning(ex, "Stängningspriser för {Path} kunde inte uppdateras", league.Key);
+                foreach (var entry in db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged).ToList())
+                    entry.State = EntityState.Detached;
+            }
         }
     }
 
@@ -155,7 +167,7 @@ public class ClosingPriceWorker(IServiceScopeFactory scopes, TimeProvider time, 
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    // T.ex. en kupong som togs bort samtidigt. Oddsen ligger i cachen, så nästa varv kostar inget.
+                    // T.ex. databasen som inte svarar. Nytt försök nästa minut.
                     logger.LogWarning(ex, "Stängningspriserna kunde inte uppdateras");
                 }
             }
