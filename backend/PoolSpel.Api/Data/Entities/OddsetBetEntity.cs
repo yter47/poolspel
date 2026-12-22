@@ -1,11 +1,13 @@
 namespace PoolSpel.Api.Data.Entities;
 
-/// <summary>En Oddset-kupong som användaren faktiskt har lagt hos Svenska Spel.</summary>
+/// <summary>En kupong som användaren faktiskt har lagt hos ett spelbolag.</summary>
 public class OddsetBetEntity
 {
     public int Id { get; set; }
     /// <summary>Skapas i klienten så att ett omskickat sparanrop inte ger dubbletter.</summary>
     public string ClientKey { get; set; } = "";
+    /// <summary>Nyckel för kända bolag ("betmgm", "oddset" …), annars namnet som användaren skrev.</summary>
+    public string Bookmaker { get; set; } = "";
     public DateTime PlacedAt { get; set; }
     public decimal StakePerRow { get; set; }
     /// <summary>Matcher per rad, t.ex. "2,3" = alla dubblar och tripplar.</summary>

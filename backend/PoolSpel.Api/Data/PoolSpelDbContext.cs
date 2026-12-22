@@ -50,7 +50,7 @@ public class PoolSpelDbContext(DbContextOptions<PoolSpelDbContext> options) : Db
             e.Property(r => r.RowResultsJson).HasColumnType("jsonb");
         });
 
-        // Oddset-dagboken
+        // Speldagboken
         modelBuilder.Entity<OddsetBetEntity>(e =>
         {
             e.ToTable("oddset_bets");

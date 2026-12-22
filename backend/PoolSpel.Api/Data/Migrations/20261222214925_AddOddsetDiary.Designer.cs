@@ -12,7 +12,7 @@ using PoolSpel.Api.Data;
 namespace PoolSpel.Api.Data.Migrations
 {
     [DbContext(typeof(PoolSpelDbContext))]
-    [Migration("20261222213642_AddOddsetDiary")]
+    [Migration("20261222214925_AddOddsetDiary")]
     partial class AddOddsetDiary
     {
         /// <inheritdoc />
@@ -32,6 +32,10 @@ namespace PoolSpel.Api.Data.Migrations
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Bookmaker")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<string>("ClientKey")
                         .IsRequired()

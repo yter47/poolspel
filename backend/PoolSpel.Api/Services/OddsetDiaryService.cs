@@ -10,7 +10,7 @@ namespace PoolSpel.Api.Services;
 /// <summary>Felaktig indata till dagboken. Meddelandet visas för användaren.</summary>
 public class OddsetDiaryException(string message) : Exception(message);
 
-/// <summary>Oddset-dagboken: sparade kuponger, rättning för hand och stängningsvärde.</summary>
+/// <summary>Speldagboken: sparade kuponger, rättning för hand och stängningsvärde.</summary>
 public class OddsetDiaryService(PoolSpelDbContext db, ClosingPriceService closing, TimeProvider time)
 {
     private DateTime Now => time.GetUtcNow().UtcDateTime;
@@ -38,6 +38,7 @@ public class OddsetDiaryService(PoolSpelDbContext db, ClosingPriceService closin
         var bet = new OddsetBetEntity
         {
             ClientKey = key,
+            Bookmaker = Bookmaker(request.Bookmaker),
             PlacedAt = Now,
             StakePerRow = Stake(request.StakePerRow),
             Sizes = Sizes(request.Sizes, legs.Count),
@@ -61,6 +62,7 @@ public class OddsetDiaryService(PoolSpelDbContext db, ClosingPriceService closin
     public async Task<OddsetBetDto?> UpdateAsync(int id, UpdateOddsetBetRequest request)
     {
         if (await FindAsync(id) is not { } bet) return null;
+        bet.Bookmaker = Bookmaker(request.Bookmaker);
         bet.StakePerRow = Stake(request.StakePerRow);
         bet.Sizes = Sizes(request.Sizes, bet.Legs.Count);
         foreach (var change in request.Legs ?? [])
@@ -103,6 +105,15 @@ public class OddsetDiaryService(PoolSpelDbContext db, ClosingPriceService closin
     // ---------------------------------------------------------------------------
     // Kontroll av indata
     // ---------------------------------------------------------------------------
+
+    private static readonly string[] KnownBookmakers = ["oddset", "betmgm", "leovegas", "unibet", "expekt"];
+
+    /// <summary>Kända bolag sparas med sin nyckel även om namnet skrevs för hand ("BetMGM").</summary>
+    private static string Bookmaker(string? value)
+    {
+        var name = Required(value, 50, "Spelbolaget");
+        return KnownBookmakers.FirstOrDefault(k => k.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? name;
+    }
 
     private static decimal Stake(decimal stake)
     {
@@ -183,7 +194,7 @@ public class OddsetDiaryService(PoolSpelDbContext db, ClosingPriceService closin
         var legs = bet.Legs.OrderBy(l => l.Position).ToList();
         var sizes = bet.Sizes.Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToList();
         var s = OddsetSettlement.Settle(legs.Select(l => (l.Odds, l.Result)).ToList(), sizes, bet.StakePerRow);
-        return new OddsetBetDto(bet.Id, bet.PlacedAt, bet.StakePerRow, sizes, s.Rows, s.TotalStake,
+        return new OddsetBetDto(bet.Id, bet.Bookmaker, bet.PlacedAt, bet.StakePerRow, sizes, s.Rows, s.TotalStake,
             s.Settled, s.UndecidedRows, s.PayoutSoFar,
             s.Settled ? s.PayoutSoFar : null, s.Settled ? s.PayoutSoFar - s.TotalStake : null,
             legs.Select(l => ToDto(l, now)).ToList());
@@ -223,7 +234,7 @@ public class OddsetDiaryService(PoolSpelDbContext db, ClosingPriceService closin
 
 public static class OddsetDiaryRegistration
 {
-    /// <summary>Oddset-dagboken med bakgrundshämtning av stängningspriser.</summary>
+    /// <summary>Speldagboken med bakgrundshämtning av stängningspriser.</summary>
     public static IServiceCollection AddOddsetDiary(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);

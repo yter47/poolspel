@@ -19,6 +19,7 @@ namespace PoolSpel.Api.Data.Migrations
                     Id = table.Column<int>(type: "integer", nullable: false)
                         .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                     ClientKey = table.Column<string>(type: "text", nullable: false),
+                    Bookmaker = table.Column<string>(type: "text", nullable: false),
                     PlacedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                     StakePerRow = table.Column<decimal>(type: "numeric(12,2)", precision: 12, scale: 2, nullable: false),
                     Sizes = table.Column<string>(type: "text", nullable: false)

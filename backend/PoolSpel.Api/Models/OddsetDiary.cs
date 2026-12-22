@@ -1,6 +1,6 @@
 namespace PoolSpel.Api.Models;
 
-public record SaveOddsetBetRequest(string ClientKey, decimal StakePerRow, List<int> Sizes, List<SaveOddsetLeg> Legs);
+public record SaveOddsetBetRequest(string ClientKey, string Bookmaker, decimal StakePerRow, List<int> Sizes, List<SaveOddsetLeg> Legs);
 
 public record SaveOddsetLeg(
     long EventId, string SelectionId, string HomeTeam, string AwayTeam, string League, DateTime Start,
@@ -9,7 +9,7 @@ public record SaveOddsetLeg(
     string? SharpKey = null, double? SharpFairOdds = null, string? SharpSource = null, DateTime? SharpAt = null,
     string? NewsVerdict = null, string? NewsReason = null, string? NewsSource = null, DateTime? NewsCheckedAt = null);
 
-public record UpdateOddsetBetRequest(decimal StakePerRow, List<int> Sizes, List<UpdateOddsetLeg> Legs);
+public record UpdateOddsetBetRequest(string Bookmaker, decimal StakePerRow, List<int> Sizes, List<UpdateOddsetLeg> Legs);
 public record UpdateOddsetLeg(int Id, decimal Odds);
 
 /// <summary>Result: "won", "lost", "void", "refund" eller null (öppna spelet igen).</summary>
@@ -29,7 +29,7 @@ public record OddsetBetLegDto(
     double? EarlyClv);               // mot ett tidigare pris – ingår inte i snittet
 
 public record OddsetBetDto(
-    int Id, DateTime PlacedAt, decimal StakePerRow, List<int> Sizes, int Rows, decimal TotalStake,
+    int Id, string Bookmaker, DateTime PlacedAt, decimal StakePerRow, List<int> Sizes, int Rows, decimal TotalStake,
     bool Settled, int UndecidedRows,
     decimal PayoutSoFar,             // rader som redan är avgjorda
     decimal? Payout, decimal? Net,   // null tills alla rader är avgjorda

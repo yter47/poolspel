@@ -45,6 +45,7 @@ export interface DiaryLeg {
 
 export interface DiaryBet {
   id: number;
+  bookmaker: string;
   placedAt: string;
   stakePerRow: number;
   sizes: number[];

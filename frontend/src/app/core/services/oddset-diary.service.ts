@@ -37,9 +37,10 @@ export class OddsetDiaryService {
   }
 
   /** Samma clientKey igen ger ingen dubblett, så ett misslyckat anrop kan skickas om. */
-  save(clientKey: string, stakePerRow: number, sizes: number[], legs: LegToSave[]): Observable<DiaryBet> {
+  save(clientKey: string, bookmaker: string, stakePerRow: number, sizes: number[], legs: LegToSave[]): Observable<DiaryBet> {
     return this.http.post<DiaryBet>(this.url, {
       clientKey,
+      bookmaker,
       stakePerRow,
       sizes,
       legs: legs.map(({ leg, analysis: a, odds, news }) => {
@@ -55,8 +56,10 @@ export class OddsetDiaryService {
     });
   }
 
-  update(id: number, stakePerRow: number, sizes: number[], legs: { id: number; odds: number }[]): Observable<DiaryBet> {
-    return this.http.put<DiaryBet>(`${this.url}/${id}`, { stakePerRow, sizes, legs });
+  update(
+    id: number, bookmaker: string, stakePerRow: number, sizes: number[], legs: { id: number; odds: number }[],
+  ): Observable<DiaryBet> {
+    return this.http.put<DiaryBet>(`${this.url}/${id}`, { bookmaker, stakePerRow, sizes, legs });
   }
 
   setResult(betId: number, legId: number, result: LegResult | null): Observable<DiaryBet> {

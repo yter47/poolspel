@@ -8,12 +8,14 @@ import { Observable, Subscription } from 'rxjs';
 import { DiaryBet, DiaryLeg, LegResult, OddsetDiary } from '../../core/models/oddset-diary.model';
 import { sizeLabel } from '../../core/services/oddset-coupon';
 import { OddsetDiaryService, parseDecimal } from '../../core/services/oddset-diary.service';
+import { BookmakerFieldComponent, bookmakerName } from './bookmaker-field.component';
 import { OddsetNavComponent } from './oddset-nav.component';
 
 const SETTLED_PAGE = 20;
 
 interface EditState {
   id: number;
+  bookmaker: string;
   stake: string;
   sizes: Set<number>;
   odds: Record<number, string>;
@@ -27,6 +29,7 @@ interface EditState {
   standalone: true,
   imports: [
     DatePipe, NgTemplateOutlet, FormsModule, MatIconModule, MatProgressSpinnerModule, MatSnackBarModule, OddsetNavComponent,
+    BookmakerFieldComponent,
   ],
   templateUrl: './oddset-diary.component.html',
   styleUrl: './oddset-diary.component.scss',
@@ -50,6 +53,7 @@ export class OddsetDiaryComponent implements OnInit {
   private request?: Subscription;
 
   readonly sizeLabel = sizeLabel;
+  readonly bookmakerName = bookmakerName;
 
   ngOnInit(): void {
     this.load();
@@ -141,6 +145,7 @@ export class OddsetDiaryComponent implements OnInit {
     this.expanded.add(b.id);
     this.editing = {
       id: b.id,
+      bookmaker: b.bookmaker,
       stake: this.decimal(b.stakePerRow),
       sizes: new Set(b.sizes),
       odds: Object.fromEntries(b.legs.map(l => [l.id, this.odds(l.odds)])),
@@ -160,7 +165,8 @@ export class OddsetDiaryComponent implements OnInit {
       // Orörda fält behåller alla decimaler
       odds: e.odds[l.id] === this.odds(l.odds) ? l.odds : parseDecimal(e.odds[l.id]) ?? 0,
     }));
-    if (stake === null || stake <= 0) e.error = 'Skriv en insats per rad.';
+    if (!e.bookmaker.trim()) e.error = 'Skriv vilket spelbolag du använde.';
+    else if (stake === null || stake <= 0) e.error = 'Skriv en insats per rad.';
     else if (e.sizes.size === 0) e.error = 'Välj minst en spelform.';
     else if (odds.some(o => o.odds <= 1)) e.error = 'Alla odds måste vara högre än 1,00.';
     else {
@@ -171,7 +177,7 @@ export class OddsetDiaryComponent implements OnInit {
 
   saveEdit(b: DiaryBet, e: EditState): void {
     if (!e.confirm) return;
-    this.run(b.id, this.service.update(b.id, e.confirm.stake, [...e.sizes], e.confirm.odds),
+    this.run(b.id, this.service.update(b.id, e.bookmaker.trim(), e.confirm.stake, [...e.sizes], e.confirm.odds),
       'Ändringen kunde inte sparas.', () => (this.editing = null));
   }
 

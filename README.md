@@ -103,9 +103,10 @@ Lägg nyckeln i `backend/PoolSpel.Api/appsettings.Development.json` (committas a
 
 Utan nyckel fungerar appen som vanligt, men hittar i stort sett inga plusspel.
 
-### Oddset-dagboken
+### Speldagboken
 
-Tryck på **Jag har lagt kupongen** under en kupong, så sparas den under Oddset → Dagbok. Resultat fylls i för hand.
+Tryck på **Jag har lagt kupongen** under en kupong, så sparas den under Oddset → Speldagbok. Välj spelbolag och ändra
+oddsen till dem du faktiskt fick: stängningsvärdet räknas på dem. Resultat fylls i för hand.
 
 Stängningsvärdet är oddset du tog delat med börsens rättvisa odds strax före avspark, minus 1. Priset hämtas
 automatiskt cirka 7 minuter före avspark, om backend är igång, och bara för ligor med öppna sparade spel (2 krediter

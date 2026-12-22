@@ -30,6 +30,10 @@ namespace PoolSpel.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Bookmaker")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("ClientKey")
                         .IsRequired()
                         .HasColumnType("text");

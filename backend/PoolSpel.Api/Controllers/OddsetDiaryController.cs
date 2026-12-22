@@ -4,7 +4,7 @@ using PoolSpel.Api.Services;
 
 namespace PoolSpel.Api.Controllers;
 
-/// <summary>Oddset-dagboken: kuponger som användaren har lagt.</summary>
+/// <summary>Speldagboken: kuponger som användaren har lagt.</summary>
 [ApiController]
 [Route("api/oddset/bets")]
 public class OddsetDiaryController(OddsetDiaryService diary) : ControllerBase
@@ -18,7 +18,7 @@ public class OddsetDiaryController(OddsetDiaryService diary) : ControllerBase
     public Task<IActionResult> Save([FromBody] SaveOddsetBetRequest request) =>
         Run(async () => await diary.SaveAsync(request));
 
-    /// <summary>Rättar insats, spelformer och odds.</summary>
+    /// <summary>Rättar spelbolag, insats, spelformer och odds.</summary>
     [HttpPut("{id:int}")]
     [ProducesResponseType(typeof(OddsetBetDto), StatusCodes.Status200OK)]
     public Task<IActionResult> Update(int id, [FromBody] UpdateOddsetBetRequest request) =>

@@ -4,18 +4,19 @@ import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import { CouponLeg } from '../../core/models/oddset.model';
 import { LegToSave, OddsetDiaryService, newClientKey, parseDecimal } from '../../core/services/oddset-diary.service';
+import { BookmakerFieldComponent, lastBookmaker, rememberBookmaker } from './bookmaker-field.component';
 import { OddsetService } from '../../core/services/oddset.service';
 
 /** Sparar kupongen i dagboken så som den faktiskt lades. */
 @Component({
   selector: 'app-oddset-save',
   standalone: true,
-  imports: [FormsModule, MatIconModule, RouterLink],
+  imports: [FormsModule, MatIconModule, RouterLink, BookmakerFieldComponent],
   template: `
     @if (saved) {
       <p class="facit-note" role="status">
         <mat-icon aria-hidden="true">check_circle</mat-icon>
-        <span>Kupongen är sparad. <a routerLink="/oddset/dagbok">Öppna dagboken</a></span>
+        <span>Kupongen är sparad. <a routerLink="/oddset/dagbok">Öppna speldagboken</a></span>
       </p>
     } @else if (!open) {
       <button type="button" class="btn btn-ghost btn-sm save-open" (click)="start()">
@@ -23,8 +24,9 @@ import { OddsetService } from '../../core/services/oddset.service';
       </button>
     } @else {
       <form class="save-form" (ngSubmit)="save()">
-        <h3>Spara i dagboken</h3>
-        <p class="hint">Rätta oddsen om de hade ändrats när du lade kupongen hos Svenska Spel.</p>
+        <h3>Spara i speldagboken</h3>
+        <app-bookmaker-field [(value)]="bookmaker" />
+        <p class="hint">Ändra oddsen till dem du faktiskt fick. Bolagen har ofta olika odds.</p>
         @for (l of legs; track l.eventId) {
           <label class="save-leg">
             <span>{{ l.selection.label }}<small>{{ l.match }} · {{ l.selection.market }}</small></span>
@@ -36,7 +38,7 @@ import { OddsetService } from '../../core/services/oddset.service';
         <p class="save-sum">{{ rows }} {{ rows === 1 ? 'rad' : 'rader' }} × {{ kr(stake) }} = <strong>{{ kr(rows * stake) }}</strong></p>
         @if (error) { <p class="save-error" role="alert">{{ error }}</p> }
         <div class="save-actions">
-          <button type="submit" class="btn btn-primary btn-sm" [disabled]="saving">{{ saving ? 'Sparar…' : 'Spara i dagboken' }}</button>
+          <button type="submit" class="btn btn-primary btn-sm" [disabled]="saving">{{ saving ? 'Sparar…' : 'Spara kupongen' }}</button>
           <button type="button" class="btn btn-ghost btn-sm" (click)="open = false" [disabled]="saving">Avbryt</button>
         </div>
       </form>
@@ -68,6 +70,7 @@ export class OddsetSaveComponent {
   @Input({ required: true }) rows = 0;
   @Input({ required: true }) stake = 0;
 
+  bookmaker = lastBookmaker();
   open = false;
   saving = false;
   error: string | null = null;
@@ -120,18 +123,24 @@ export class OddsetSaveComponent {
       }
       legs.push({ leg, analysis, odds, news: this.state.newsFor(leg.eventId, leg.selection.id) });
     }
+    const bookmaker = this.bookmaker.trim();
+    if (!bookmaker) {
+      this.error = 'Skriv vilket spelbolag du använde.';
+      return;
+    }
     if (this.stake <= 0) {
       this.error = 'Skriv en insats per rad.';
       return;
     }
 
     const signature = this.signature;
-    const content = signature + JSON.stringify(legs.map(l => l.odds));
+    const content = signature + JSON.stringify([bookmaker, ...legs.map(l => l.odds)]);
     if (this.request?.content !== content) this.request = { content, key: newClientKey() };
     this.saving = true;
     this.error = null;
-    this.diary.save(this.request.key, this.stake, this.sizes, legs).subscribe({
+    this.diary.save(this.request.key, bookmaker, this.stake, this.sizes, legs).subscribe({
       next: () => {
+        rememberBookmaker(bookmaker);
         this.saving = false;
         this.open = false;
         this.request = null;

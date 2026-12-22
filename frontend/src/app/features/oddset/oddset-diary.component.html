@@ -3,19 +3,19 @@
   <section class="page-head">
     <div>
       <p class="eyebrow">Oddset</p>
-      <h1>Dagbok</h1>
+      <h1>Speldagbok</h1>
       <p class="lead">Kuponger du har lagt, vad de gav och om oddsen du tog var bra.</p>
     </div>
     <app-oddset-nav active="diary" />
   </section>
 
   @if (loading && !diary) {
-    <div class="loading"><mat-spinner diameter="40" /><span>Hämtar dagboken…</span></div>
+    <div class="loading"><mat-spinner diameter="40" /><span>Hämtar speldagboken…</span></div>
   }
   @if (failed) {
     <div class="banner" role="alert">
       <mat-icon aria-hidden="true">error_outline</mat-icon>
-      <span>Dagboken kunde inte hämtas.{{ diary ? ' Det du ser kan vara gammalt.' : '' }}</span>
+      <span>Speldagboken kunde inte hämtas.{{ diary ? ' Det du ser kan vara gammalt.' : '' }}</span>
       <button type="button" class="btn btn-ghost btn-sm push-right" (click)="load()">Försök igen</button>
     </div>
   }
@@ -25,7 +25,7 @@
       <section class="panel empty">
         <div class="empty-icon"><mat-icon aria-hidden="true">book</mat-icon></div>
         <h3>Inga kuponger sparade</h3>
-        <p>När du har lagt en kupong hos Svenska Spel trycker du på <strong>Jag har lagt kupongen</strong> under kupongen.</p>
+        <p>När du har lagt en kupong hos ett spelbolag trycker du på <strong>Jag har lagt kupongen</strong> under kupongen.</p>
       </section>
     } @else {
       <section class="panel" aria-labelledby="money-title">
@@ -129,6 +129,7 @@
     <div class="d-head">
       <div>
         <strong>{{ b.placedAt | date:'EEE d MMM HH:mm':'':'sv' }}</strong>
+        <small>{{ bookmakerName(b.bookmaker) }}</small>
         <small>{{ b.legs.length }} spel, {{ sizesText(b) }}</small>
         <small>{{ b.rows }} {{ b.rows === 1 ? 'rad' : 'rader' }} × {{ kr(b.stakePerRow) }}</small>
       </div>
@@ -197,7 +198,7 @@
 
         @if (deletingId === b.id) {
           <div class="d-confirm" role="group" aria-label="Bekräfta borttagning">
-            <p>Ta bort kupongen? Den försvinner ur dagboken och summorna, och går inte att få tillbaka.</p>
+            <p>Ta bort kupongen? Den försvinner ur speldagboken och summorna, och går inte att få tillbaka.</p>
             <button type="button" class="btn btn-ghost btn-sm danger" [disabled]="busyId !== null" (click)="delete(b)">Ta bort</button>
             <button type="button" class="btn btn-ghost btn-sm" (click)="deletingId = null">Behåll</button>
           </div>
@@ -219,6 +220,7 @@
   <form class="d-edit" (ngSubmit)="e.confirm ? saveEdit(b, e) : askSave(b, e)">
     <fieldset [disabled]="e.confirm !== null">
       <legend>Ändra kupongen</legend>
+      <app-bookmaker-field class="d-bookmaker" [(value)]="e.bookmaker" />
       @for (l of b.legs; track l.id) {
         <label><span>{{ l.label }}<small>{{ l.homeTeam }} – {{ l.awayTeam }}</small></span>
           <input class="field" inputmode="decimal" autocomplete="off" [name]="'odds' + l.id" [(ngModel)]="e.odds[l.id]"

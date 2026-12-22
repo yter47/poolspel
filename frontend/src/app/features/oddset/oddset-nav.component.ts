@@ -13,7 +13,7 @@ export class OddsetNavComponent {
   private readonly router = inject(Router);
   @Input() active: 'build' | 'diary' = 'build';
 
-  readonly options: SegmentOption[] = [{ value: 'build', label: 'Bygg kupong' }, { value: 'diary', label: 'Dagbok' }];
+  readonly options: SegmentOption[] = [{ value: 'build', label: 'Bygg kupong' }, { value: 'diary', label: 'Speldagbok' }];
 
   go(view: string): void {
     void this.router.navigateByUrl(view === 'diary' ? '/oddset/dagbok' : '/oddset');
