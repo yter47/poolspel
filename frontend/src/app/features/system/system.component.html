@@ -10,6 +10,8 @@
                    (valueChange)="onGameChange($any($event))" ariaLabel="Välj spel" />
   </section>
 
+  <app-draft-status kind="system" [forGame]="selectedGame" />
+
   <!-- Inställningar -->
   <section class="panel">
     <div class="control-block">
@@ -96,13 +98,21 @@
       }
     </div>
 
+    <p class="hint" id="claude-cost">
+      @if (drafts.claudeLikelyCached(selectedGame)) {
+        Optimeringen återanvänder normalt Claude-analysen från den senaste halvtimmen.
+      } @else {
+        Optimeringen gör en ny Claude-analys, som kostar pengar. Den återanvänds sedan i ungefär en halvtimme.
+      }
+    </p>
+
     <div class="cta-row">
       @if (overrideCount > 0) {
-        <span class="tag ai"><mat-icon>lock</mat-icon>{{ overrideCount }} låsta matcher</span>
+        <span class="tag ai"><mat-icon>lock</mat-icon>{{ overrideCount }} {{ overrideCount === 1 ? 'låst match' : 'låsta matcher' }}</span>
       }
-      <button class="btn btn-primary btn-cta" (click)="optimize()" [disabled]="loading">
+      <button class="btn btn-primary btn-cta" (click)="optimize()" [disabled]="loading" aria-describedby="claude-cost">
         <mat-icon>{{ loading ? 'hourglass_top' : 'auto_awesome' }}</mat-icon>
-        {{ loading ? 'Optimerar…' : 'Optimera system' }}
+        {{ loading ? 'Optimerar…' : suggestion ? 'Optimera igen' : 'Optimera system' }}
       </button>
     </div>
   </section>
@@ -115,6 +125,13 @@
   }
 
   @if (!loading && suggestion) {
+    @if (drafts.systemOutdated(selectedGame)) {
+      <div class="banner" role="status">
+        <mat-icon aria-hidden="true">published_with_changes</mat-icon>
+        <span>Du har ändrat låsta tecken eller inställningar sedan systemet byggdes. Optimera igen för att få med ändringen.</span>
+      </div>
+    }
+
     <!-- Nyckeltal -->
     <section class="panel">
       <div class="panel-head">
@@ -181,8 +198,8 @@
             <span class="match-num">{{ sel.eventNumber }}</span>
             <div class="teams">
               <span class="team">
+                @if (sel.isLocked) { <mat-icon class="lock-flag" role="img" aria-label="Låst">lock</mat-icon> }
                 {{ sel.homeTeam }}
-                @if (sel.isLocked) { <mat-icon class="lock-flag" aria-label="Låst">lock</mat-icon> }
               </span>
               <span class="team away">{{ sel.awayTeam }}</span>
             </div>
@@ -248,11 +265,28 @@
       </div>
     </section>
 
+    <!-- Lämna in -->
+    <section class="panel">
+      <h2 class="panel-title">Lämna in</h2>
+      @if (handinRecord?.playedAt; as playedAt) {
+        <p class="panel-sub">Markerat som spelat {{ playedAt | date:'EEE d MMM, HH:mm':'':'sv' }}.</p>
+      } @else {
+        <p class="panel-sub">Visar tecknen stort, några matcher i taget, medan du matar in kupongen hos Svenska Spel.</p>
+        <div class="handin-start">
+          @if (currentDraw) { <app-deadline [closeTime]="currentDraw.closeTime" /> }
+          <button type="button" class="btn btn-primary btn-cta" (click)="startHandin()">
+            <mat-icon aria-hidden="true">checklist</mat-icon>
+            @if (handinRecord; as r) { Fortsätt, {{ r.ticked.length }} av {{ r.selections.length }} klara } @else { Mata in kupongen }
+          </button>
+        </div>
+      }
+    </section>
+
     <!-- Spara -->
     <section class="panel">
       <h2 class="panel-title">Spara systemet</h2>
       <p class="panel-sub">
-        Kopplas till omgång {{ currentDraw?.drawNumber }} · kostnad {{ costSek | currency:'SEK':'symbol':'1.0-0':'sv' }}
+        Kopplas till omgång {{ draft.system?.round?.drawNumber }} · kostnad {{ costSek | currency:'SEK':'symbol':'1.0-0':'sv' }}
       </p>
       <div class="save-row" style="margin-top:14px">
         <input class="field" [(ngModel)]="systemName" placeholder="Namn, t.ex. Stryk v51 värde" maxlength="80"
@@ -260,7 +294,7 @@
         @if (saved) {
           <span class="saved-ok"><mat-icon>check_circle</mat-icon>Sparat</span>
         } @else {
-          <button class="btn btn-ghost" [disabled]="!systemName.trim() || saving || !currentRoundId" (click)="saveSystem()">
+          <button class="btn btn-ghost" [disabled]="!systemName.trim() || saving" (click)="saveSystem()">
             <mat-icon>bookmark_add</mat-icon>
             {{ saving ? 'Sparar…' : 'Spara' }}
           </button>

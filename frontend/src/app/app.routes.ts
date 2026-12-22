@@ -32,6 +32,11 @@ export const routes: Routes = [
       import('./features/oddset/oddset.component').then(m => m.OddsetComponent),
   },
   {
+    path: 'lamna-in/:uid',
+    loadComponent: () =>
+      import('./features/handin/handin.component').then(m => m.HandinComponent),
+  },
+  {
     path: '**',
     redirectTo: 'draws',
   },

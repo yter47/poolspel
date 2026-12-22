@@ -1,0 +1,139 @@
+<div class="stack handin">
+  @if (record; as r) {
+    <section class="head">
+      <p class="eyebrow">Mata in kupongen</p>
+      <h1>{{ gameLabel }} {{ r.round.drawNumber }}</h1>
+      <p class="control-note">
+        {{ r.totalRows | number:'1.0-0':'sv' }} rader, {{ r.costSek | currency:'SEK':'symbol':'1.0-0':'sv' }}@if (savedId !== null && r.name) {, {{ r.name }}}
+      </p>
+    </section>
+
+    @if (r.playedAt !== null) {
+      <section class="panel empty">
+        <div class="empty-icon"><mat-icon aria-hidden="true">check_circle</mat-icon></div>
+        <h2 class="step-title" tabindex="-1">Markerat som spelat</h2>
+        <p>Systemet ligger i Mina system och räknas med i facit. Markeringen gäller bara i PoolSpel.</p>
+        <a class="btn btn-primary" routerLink="/mina-system">Till Mina system</a>
+      </section>
+    } @else {
+      @if (r.round.closeTime) { <app-deadline [closeTime]="r.round.closeTime" /> }
+      @if (store.failed) {
+        <div class="banner" role="alert">
+          <mat-icon aria-hidden="true">save_as</mat-icon>
+          <span>Avprickningen kan inte sparas på enheten. Den kan försvinna när du byter app.</span>
+        </div>
+      }
+
+      @if (step(r) >= 0) {
+        <section class="panel">
+          <div class="step-head">
+            <h2 class="panel-title step-title" tabindex="-1">{{ groupTitle(groups(r)[step(r)]) }}
+              <small>av {{ r.selections.length }}</small></h2>
+            <app-segmented [options]="sizeOptions" [value]="'' + r.size" (valueChange)="setSize(r, $event)"
+                           ariaLabel="Matcher i taget" />
+          </div>
+
+          <ul class="matches">
+            @for (sel of groups(r)[step(r)]; track sel.eventNumber) {
+              <li [class.done]="isTicked(r, sel.eventNumber)">
+                <div class="line">
+                  <span class="match-num">{{ sel.eventNumber }}</span>
+                  <span class="names">{{ sel.homeTeam }} – {{ sel.awayTeam }}</span>
+                  <span class="tag">{{ kind(sel) }}</span>
+                </div>
+                <div class="line">
+                  <div class="big" role="img" [attr.aria-label]="signsText(sel)">
+                    @for (s of signs; track s) {
+                      <span class="cs" [class.on]="sel.selectedOutcomes.includes(s)"
+                            [class.half]="sel.selectedOutcomes.length === 2"
+                            [class.full]="sel.selectedOutcomes.length === 3">{{ s }}</span>
+                    }
+                  </div>
+                  <button type="button" class="chip-btn tick" [class.active]="isTicked(r, sel.eventNumber)"
+                          [attr.aria-pressed]="isTicked(r, sel.eventNumber)"
+                          [attr.aria-label]="'Match ' + sel.eventNumber + ' klar'" (click)="toggle(r, sel.eventNumber)">
+                    <mat-icon aria-hidden="true">{{ isTicked(r, sel.eventNumber) ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>Klar
+                  </button>
+                </div>
+              </li>
+            }
+          </ul>
+
+          <div class="nav">
+            <button type="button" class="btn btn-ghost" [disabled]="step(r) === 0" (click)="back(r)" aria-label="Föregående">
+              <mat-icon aria-hidden="true">arrow_back</mat-icon>
+            </button>
+            <button type="button" class="btn btn-primary" (click)="next(r)">
+              {{ allTicked(r, groups(r)[step(r)]) ? 'Nästa' : groups(r)[step(r)].length === 1 ? 'Klar, nästa' : 'Alla klara, nästa' }}
+              <mat-icon aria-hidden="true">arrow_forward</mat-icon>
+            </button>
+          </div>
+        </section>
+      } @else {
+        <section class="panel end">
+          <h2 class="panel-title step-title" tabindex="-1">Kontrollera och betala</h2>
+          @if (missing(r).length > 0) {
+            <div class="banner">
+              <mat-icon aria-hidden="true">warning</mat-icon>
+              <span>Inte avprickade: match {{ missing(r).join(', ') }}.</span>
+            </div>
+          }
+          <p>Hos Svenska Spel ska det stå <strong>{{ r.totalRows | number:'1.0-0':'sv' }} rader</strong> och
+            <strong>{{ r.costSek | currency:'SEK':'symbol':'1.0-0':'sv' }}</strong>. Stämmer det inte har något tecken blivit fel.</p>
+          <p>PoolSpel skickar inget till Svenska Spel och kan inte se om kupongen är inlämnad.
+            Markera systemet som spelat först när du har betalat och fått spelkvittot.</p>
+
+          @if (savedId === null) {
+            <label class="name">Systemet är inte sparat än. Namn i Mina system
+              <input class="field" maxlength="80" [ngModel]="r.name" (ngModelChange)="setName(r, $event)" [disabled]="busy" />
+            </label>
+          }
+          @if (error) {
+            <div class="banner" role="alert"><mat-icon aria-hidden="true">error_outline</mat-icon><span>{{ error }}</span></div>
+          }
+          <div class="nav">
+            <button type="button" class="btn btn-ghost" (click)="back(r)" aria-label="Tillbaka till matcherna">
+              <mat-icon aria-hidden="true">arrow_back</mat-icon>
+            </button>
+            <button type="button" class="btn btn-primary" [disabled]="busy || !r.name.trim()" (click)="markPlayed(r)">
+              {{ busy ? 'Sparar…' : savedId === null ? 'Spara och markera som spelat' : 'Markera som spelat' }}
+            </button>
+          </div>
+        </section>
+      }
+
+      <nav class="panel jump" aria-label="Hoppa till match">
+        <p class="control-note" role="status">{{ r.ticked.length }} av {{ r.selections.length }} matcher klara</p>
+        <div class="dots">
+          @for (sel of r.selections; track sel.eventNumber) {
+            <button type="button" [class.done]="isTicked(r, sel.eventNumber)"
+                    [class.here]="step(r) >= 0 && groups(r)[step(r)].includes(sel)"
+                    [attr.aria-current]="step(r) >= 0 && groups(r)[step(r)].includes(sel) ? 'step' : null"
+                    [attr.aria-label]="'Match ' + sel.eventNumber + (isTicked(r, sel.eventNumber) ? ', klar' : ', inte klar')"
+                    (click)="goTo(r, sel.eventNumber)">
+              {{ sel.eventNumber }}@if (isTicked(r, sel.eventNumber)) {<mat-icon aria-hidden="true">check</mat-icon>}
+            </button>
+          }
+          <button type="button" class="last" [class.here]="step(r) < 0" [attr.aria-current]="step(r) < 0 ? 'step' : null"
+                  (click)="goTo(r, 'end')">Slut</button>
+        </div>
+        @if (confirmingStop) {
+          <div class="confirm" role="group" aria-label="Ta bort inmatningen?">
+            <p>Ta bort inmatningen och avprickningen? Själva systemet påverkas inte.</p>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="stop(r)">Ja, ta bort</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-first (click)="cancelStop()">Behåll</button>
+          </div>
+        } @else {
+          <button type="button" class="chip-btn stop" (click)="askStop()"><mat-icon aria-hidden="true">close</mat-icon>Avbryt inmatningen</button>
+        }
+      </nav>
+    }
+  } @else {
+    <section class="panel empty">
+      <div class="empty-icon"><mat-icon aria-hidden="true">checklist</mat-icon></div>
+      <h1 class="panel-title">Inmatningen finns inte kvar</h1>
+      <p>Den är borttagen eller gjordes på en annan enhet. Öppna ett sparat system i Mina system och tryck på Mata in.</p>
+      <a class="btn btn-ghost" routerLink="/mina-system">Till Mina system</a>
+    </section>
+  }
+</div>

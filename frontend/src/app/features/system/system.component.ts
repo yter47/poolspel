@@ -1,16 +1,20 @@
 import { Component, inject, OnInit } from '@angular/core';
-import { CurrencyPipe, DecimalPipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSliderModule } from '@angular/material/slider';
 import { FormsModule } from '@angular/forms';
-import { SystemService } from '../../core/services/system.service';
-import { DrawService } from '../../core/services/draw.service';
-import { SavedSystemService } from '../../core/services/saved-system.service';
+import { Router } from '@angular/router';
+import { HandinService } from '../../core/services/handin.service';
+import { MAX_ROWS, RoundChangedError, RoundDraftService } from '../../core/services/round-draft.service';
+import { SystemSaveService } from '../../core/services/system-save.service';
+import { GameDraft, HandinRecord } from '../../core/models/round-draft.model';
 import { SystemSuggestion, MatchAnalysis } from '../../core/models/system.model';
 import { Draw, GameType } from '../../core/models/draw.model';
+import { DeadlineComponent } from '../../shared/deadline.component';
+import { DraftStatusComponent } from '../../shared/draft-status.component';
 import { GAME_OPTIONS, SegmentedComponent } from '../../shared/segmented.component';
 
 @Component({
@@ -18,6 +22,7 @@ import { GAME_OPTIONS, SegmentedComponent } from '../../shared/segmented.compone
   standalone: true,
   imports: [
     CurrencyPipe,
+    DatePipe,
     DecimalPipe,
     FormsModule,
     MatProgressSpinnerModule,
@@ -26,33 +31,50 @@ import { GAME_OPTIONS, SegmentedComponent } from '../../shared/segmented.compone
     MatTooltipModule,
     MatSliderModule,
     SegmentedComponent,
+    DeadlineComponent,
+    DraftStatusComponent,
   ],
   templateUrl: './system.component.html',
 })
 export class SystemComponent implements OnInit {
-  private readonly systemService = inject(SystemService);
-  private readonly drawService = inject(DrawService);
-  private readonly savedSystemService = inject(SavedSystemService);
+  readonly drafts = inject(RoundDraftService);
+  private readonly saves = inject(SystemSaveService);
+  private readonly handin = inject(HandinService);
+  private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
 
-  selectedGame: GameType = 'stryktipset';
-  maxRows = 96;
+  selectedGame: GameType = this.drafts.selectedGame;
   maxRowsInput = '96';
-  suggestion: SystemSuggestion | null = null;
-  analyses: MatchAnalysis[] = [];
-  loading = false;
-  saving = false;
 
-  currentDraw: Draw | null = null;
-  // Map from eventNumber → selected outcomes (empty = let algorithm decide)
-  overrides = new Map<number, string[]>();
+  // Allt nedan ligger i utkastet, så att det finns kvar efter flikbyte och omladdning
+  get draft(): GameDraft { return this.drafts.of(this.selectedGame); }
+  get suggestion(): SystemSuggestion | null { return this.draft.system?.suggestion ?? null; }
+  get analyses(): MatchAnalysis[] { return this.draft.system?.analyses ?? []; }
+  get currentDraw(): Draw | null { return this.draft.draw; }
+  get loading(): boolean { return this.draft.optimizing; }
 
-  systemName = '';
-  saved = false;
+  get maxRows(): number { return this.draft.choices.maxRows; }
+  set maxRows(maxRows: number) { this.drafts.setChoices(this.selectedGame, { maxRows }); }
 
   // Riskprofil: auto = välj nivån med högst förväntad återbetalning
-  riskMode: 'auto' | 'manual' = 'auto';
-  risk = 0.7;
+  get riskMode(): 'auto' | 'manual' { return this.draft.choices.riskMode; }
+  set riskMode(riskMode: 'auto' | 'manual') { this.drafts.setChoices(this.selectedGame, { riskMode }); }
+  get risk(): number { return this.draft.choices.risk; }
+  set risk(risk: number) { this.drafts.setChoices(this.selectedGame, { risk }); }
+
+  get systemName(): string {
+    const system = this.draft.system;
+    return system ? this.saves.savedName(system.uid) ?? system.name : '';
+  }
+  set systemName(name: string) { this.drafts.setSystemName(this.selectedGame, name); }
+  get saved(): boolean { return !!this.draft.system && this.saves.savedId(this.draft.system.uid) !== null; }
+  get saving(): boolean { return !!this.draft.system && this.saves.isSaving(this.draft.system.uid); }
+
+  /** Påbörjad eller avslutad inmatning av det visade systemet. */
+  get handinRecord(): HandinRecord | undefined {
+    return this.draft.system ? this.handin.findDraft(this.draft.system) : undefined;
+  }
+
   readonly riskPresets = [
     { label: 'Skräll', value: 0.3 },
     { label: 'Värde', value: 0.5 },
@@ -72,6 +94,7 @@ export class SystemComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadDraw();
+    this.maxRowsInput = String(this.maxRows);
   }
 
   get gameLabel(): string {
@@ -91,11 +114,7 @@ export class SystemComponent implements OnInit {
   }
 
   get overrideCount(): number {
-    return this.overrides.size;
-  }
-
-  get currentRoundId(): number | null {
-    return this.drawService.currentRoundId()[this.selectedGame];
+    return this.drafts.lockCount(this.selectedGame);
   }
 
   get costSek(): number {
@@ -107,7 +126,7 @@ export class SystemComponent implements OnInit {
   }
 
   clearOverrides(): void {
-    this.overrides = new Map();
+    this.drafts.setChoices(this.selectedGame, { locks: {} });
   }
 
   toggleExpanded(eventNumber: number): void {
@@ -128,59 +147,33 @@ export class SystemComponent implements OnInit {
   }
 
   setRisk(value: number): void {
-    this.riskMode = 'manual';
-    this.risk = value;
+    this.drafts.setChoices(this.selectedGame, { riskMode: 'manual', risk: value });
   }
 
   getOverrideOutcomes(eventNumber: number): string[] {
-    return this.overrides.get(eventNumber) ?? [];
+    return this.drafts.locksOf(this.selectedGame, eventNumber);
   }
 
   isOutcomeSelected(eventNumber: number, sign: string): boolean {
-    return this.overrides.get(eventNumber)?.includes(sign) ?? false;
+    return this.getOverrideOutcomes(eventNumber).includes(sign);
   }
 
   toggleOutcome(eventNumber: number, sign: string): void {
-    const current = this.overrides.get(eventNumber) ?? [];
-    let updated: string[];
-
-    if (current.includes(sign)) {
-      updated = current.filter(s => s !== sign);
-    } else {
-      updated = [...current, sign];
-    }
-
-    if (updated.length === 0) {
-      this.overrides.delete(eventNumber);
-    } else {
-      this.overrides.set(eventNumber, updated);
-    }
-    // Trigger change detection
-    this.overrides = new Map(this.overrides);
-  }
-
-  overrideLabel(eventNumber: number): string {
-    const outcomes = this.overrides.get(eventNumber);
-    if (!outcomes || outcomes.length === 0) return '';
-    return outcomes.sort().join('/');
+    this.drafts.toggleLock(this.selectedGame, eventNumber, sign);
   }
 
   onGameChange(game: GameType): void {
     this.selectedGame = game;
-    this.suggestion = null;
-    this.analyses = [];
-    this.overrides = new Map();
-    this.currentDraw = null;
+    this.drafts.selectedGame = game;
     this.expanded = new Set();
-    this.saved = false;
-    this.systemName = '';
+    this.maxRowsInput = String(this.maxRows);
     this.loadDraw();
   }
 
   onMaxRowsInput(): void {
     const val = parseInt(this.maxRowsInput, 10);
     if (!isNaN(val) && val > 0) {
-      this.maxRows = val;
+      this.maxRows = Math.min(val, MAX_ROWS);
     }
   }
 
@@ -190,72 +183,50 @@ export class SystemComponent implements OnInit {
   }
 
   private loadDraw(): void {
-    this.drawService.getCurrentDraw(this.selectedGame).subscribe({
-      next: draw => this.currentDraw = draw,
-      error: () => {}
-    });
+    const game = this.selectedGame;
+    const done = () => {
+      if (game === this.selectedGame) this.maxRowsInput = String(this.maxRows);
+    };
+    this.drafts.check(game).subscribe({ next: done, error: done });
   }
 
   optimize(): void {
-    this.loading = true;
-    this.suggestion = null;
-    this.analyses = [];
     this.expanded = new Set();
-    this.saved = false;
-    this.systemName = '';
-
-    const overriddenEvents = [...this.overrides.entries()]
-      .map(([eventNumber, outcomes]) => ({ eventNumber, outcomes }));
-
-    this.systemService
-      .optimizeSystem(this.selectedGame, this.maxRows, overriddenEvents, this.riskMode === 'auto' ? null : this.risk)
-      .subscribe({
-        next: (result) => {
-          this.suggestion = result.suggestion;
-          this.analyses = result.analyses;
-          if (result.suggestion.riskAuto) this.risk = result.suggestion.riskUsed;
-          this.loading = false;
-          const note = this.overrideCount > 0 ? `, ${this.overrideCount} manuella val` : '';
-          this.snackBar.open(
-            `System optimerat – ${result.suggestion.totalRows} rader${note}`,
-            'Stäng',
-            { duration: 4000 }
-          );
-        },
-        error: (err) => {
-          this.loading = false;
-          const msg = err.status === 504
+    this.drafts.optimize(this.selectedGame).subscribe({
+      next: ({ suggestion }) => {
+        const locked = suggestion.selections.filter(s => s.isLocked).length;
+        const note = locked > 0 ? `, ${locked} manuella val` : '';
+        this.snackBar.open(`System optimerat – ${suggestion.totalRows} rader${note}`, 'Stäng', { duration: 4000 });
+      },
+      error: (err) => {
+        const msg = err instanceof RoundChangedError
+          ? 'Omgången har bytts, så låsta tecken från den förra gäller inte. Kontrollera valen och optimera igen.'
+          : err.status === 504
             ? 'Optimeringen tog för lång tid – försök igen'
             : err.status === 404 && typeof err.error === 'string'
               ? err.error
               : 'Kunde inte optimera systemet.';
-          this.snackBar.open(msg, 'Stäng', { duration: 8000, panelClass: ['snack-error'] });
-        }
-      });
+        this.snackBar.open(msg, 'Stäng', { duration: 8000, panelClass: ['snack-error'] });
+      }
+    });
   }
 
   saveSystem(): void {
-    if (!this.suggestion || !this.currentRoundId || !this.systemName.trim()) return;
+    if (!this.suggestion || !this.systemName.trim() || this.saving) return;
 
-    this.saving = true;
-    this.savedSystemService.saveSystem({
-      roundId: this.currentRoundId,
-      name: this.systemName.trim(),
-      totalRows: this.suggestion.totalRows,
-      costSek: this.costSek,
-      selections: this.suggestion.selections,
-      analysisJson: this.analyses.length > 0 ? JSON.stringify(this.analyses) : undefined,
-    }).subscribe({
-      next: () => {
-        this.saving = false;
-        this.saved = true;
-        this.snackBar.open(`System "${this.systemName}" sparat!`, 'Stäng', { duration: 4000 });
-      },
-      error: (err) => {
-        this.saving = false;
-        this.snackBar.open(err.error?.message ?? 'Kunde inte spara systemet.', 'Stäng', { duration: 6000, panelClass: ['snack-error'] });
-      }
+    const name = this.systemName.trim();
+    this.drafts.save(this.selectedGame).subscribe({
+      next: () => this.snackBar.open(`System "${name}" sparat!`, 'Stäng', { duration: 4000 }),
+      error: (err) => this.snackBar.open(
+        typeof err.error === 'string' ? err.error : 'Kunde inte spara systemet. Det ligger kvar här, så försök igen.',
+        'Stäng', { duration: 6000, panelClass: ['snack-error'] }),
     });
+  }
+
+  startHandin(): void {
+    const { system, draw } = this.draft;
+    if (!system) return;
+    this.router.navigate(['/lamna-in', this.handin.startDraft(system, draw?.closeTime ?? system.round.closeTime)]);
   }
 
   getAnalysis(eventNumber: number): MatchAnalysis | undefined {

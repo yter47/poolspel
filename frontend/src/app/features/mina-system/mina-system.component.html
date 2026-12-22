@@ -288,6 +288,12 @@
                   <mat-icon aria-hidden="true">{{ isPlayed(system) ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
                   Spelad
                 </button>
+                @if (canHandIn(system)) {
+                  <button type="button" class="chip-btn" [attr.aria-label]="handinLabel(system) + ': ' + system.name"
+                          (click)="startHandin(system)">
+                    <mat-icon aria-hidden="true">checklist</mat-icon>{{ handinLabel(system) }}
+                  </button>
+                }
                 @if (system.payoutSek !== null && system.netSek !== null) {
                   @if (isPlayed(system)) {
                     <p class="sys-net">

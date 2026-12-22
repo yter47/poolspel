@@ -1,0 +1,88 @@
+.handin { max-width: 560px; margin: 0 auto; gap: 12px; }
+
+.head {
+  h1 { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.03em; }
+  .eyebrow { margin-bottom: 2px; }
+  .control-note { margin: 2px 0 0; overflow-wrap: anywhere; }
+}
+
+.step-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.step-title {
+  outline-offset: 4px;
+  scroll-margin-top: 90px;
+  small { color: var(--text-2); font-weight: 500; }
+}
+
+.matches { list-style: none; margin: 10px 0 0; padding: 0; }
+
+li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+
+  &.done .names { color: var(--text-2); }
+}
+
+.line { display: flex; align-items: center; gap: 10px; }
+.names { flex: 1; min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
+
+.big {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+
+  .cs { width: 100%; height: 56px; font-size: 1.7rem; }
+  .cs:not(.on) { border-style: dashed; background: none; font-size: 1rem; font-weight: 500; }
+}
+
+.tick { min-height: 56px; border-radius: 12px; }
+
+.nav {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+
+  .btn { min-height: 52px; }
+  .btn-primary { flex: 1; white-space: normal; }
+}
+
+.end {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  p { margin: 0; line-height: 1.5; }
+}
+.name { display: flex; flex-direction: column; gap: 6px; font-size: 0.88rem; color: var(--text-2); }
+
+.jump { padding: 14px 16px; }
+.jump > .control-note { margin: 0 0 8px; }
+.dots {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .done { color: var(--accent); background: var(--accent-soft); }
+  .here { border-color: var(--text); color: var(--text); }
+  mat-icon { width: 14px; height: 14px; font-size: 14px; }
+}
+.stop { min-height: 44px; }
