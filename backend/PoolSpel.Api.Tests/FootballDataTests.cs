@@ -34,6 +34,15 @@ public class FootballDataTests
         Assert.Equal(0, TeamMatcher.Score("Luton Town", "Ipswich Town"));
     }
 
+    [Theory]
+    [InlineData("Borussia Mönchengladbach", "Borussia Monchengladbach")]
+    [InlineData("Borussia Monchengladbach", "Borussia Monchengladbach")]
+    [InlineData("Nottingham", "Nottingham Forest")]
+    public void Aliases_apply_to_both_names(string query, string candidate)
+    {
+        Assert.Equal(1.0, TeamMatcher.Score(query, candidate));
+    }
+
     private const string MainCsv =
         "Div,Date,Time,HomeTeam,AwayTeam,FTHG,FTAG,FTR,HxG,AxG,HS,AS,HST,AST,HC,AC,HY,AY,HR,AR\n" +
         "E0,01/09/2026,15:00,Arsenal,Chelsea,2,1,H,1.8,0.9,15,8,6,3,7,4,1,2,0,1\n" +

@@ -20,6 +20,12 @@ public interface IOddsetService
         IReadOnlyList<long> eventIds, bool includeStats, IReadOnlyCollection<string>? betTypes = null,
         bool useClaude = true);
 
+    /// <summary>
+    /// Värde i alla matcher i <paramref name="paths"/> som startar mellan <paramref name="from"/> och
+    /// <paramref name="to"/> (UTC). Utan Claude. Högst OddsetService.MaxScanEvents matcher, tidigast först.
+    /// </summary>
+    Task<OddsetScanResult> ScanAsync(IReadOnlyList<string> paths, DateTime from, DateTime to);
+
     /// <summary>Hur Claude-steget gick i senaste analysen ("ok", "off", "no-credits", "auth", "refused", "error").</summary>
     string ClaudeStatus { get; }
 

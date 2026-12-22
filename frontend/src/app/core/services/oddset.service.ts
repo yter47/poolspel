@@ -2,11 +2,19 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, map, of, tap } from 'rxjs';
 import {
-  CouponLeg, OddsetEvent, OddsetLeague, OddsetMatchAnalysis, OddsetSelection,
+  CouponLeg, NewsCheckResult, NewsVerdict, OddsetEvent, OddsetLeague, OddsetMatchAnalysis, OddsetScanResult,
+  OddsetSelection,
 } from '../models/oddset.model';
 import { ClaudeStatus } from './analysis.service';
 
 export const MAX_ODDSET_EVENTS = 8;
+
+/** Ligorna som värdesökningen börjar med. */
+export const TOP_FIVE_LEAGUES = [
+  'england/premier_league', 'spain/la_liga', 'italy/serie_a', 'germany/bundesliga', 'france/ligue_1',
+];
+
+export type ScanPeriod = 'today' | 'tomorrow' | '3d' | '7d' | 'custom';
 
 export type BetType = 'result' | 'goals' | 'player' | 'corners' | 'cards' | 'shots';
 
@@ -37,6 +45,16 @@ export class OddsetService {
   claudeStatus: ClaudeStatus | null = null;
   /** Anrop kvar denna månad hos odds-API:t för börsoddsen (null = okänt). */
   sharpRemaining: number | null = null;
+
+  /** Senaste värdesökningen (sparas när man byter flik). */
+  scan: OddsetScanResult | null = null;
+  scanPaths = new Set<string>(TOP_FIVE_LEAGUES);
+  scanPeriod: ScanPeriod = 'today';
+  scanFrom = '';
+  scanTo = '';
+  /** Claudes nyhetskoll per spel (nyckel: eventId|selectionId). */
+  readonly news = new Map<string, NewsVerdict>();
+  lastNewsCheck: NewsCheckResult | null = null;
   activeLeague: string | null = null;
   sizes = new Set<number>();
   /** Speltyper appen får välja bland. */
@@ -92,6 +110,58 @@ export class OddsetService {
       });
     }
     this.sizes = new Set([Math.max(1, this.legs.size)]);
+  }
+
+  /** Värde i alla matcher i ligorna som startar inom perioden. Kostar 2 anrop per liga hos odds-API:t. */
+  runScan(paths: string[], from: Date, to: Date): Observable<OddsetScanResult> {
+    return this.http
+      .post<OddsetScanResult>('/api/oddset/scan', { paths, from: from.toISOString(), to: to.toISOString() })
+      .pipe(tap(r => {
+        this.scan = r;
+        if (r.sharpRemaining !== null) this.sharpRemaining = r.sharpRemaining;
+      }));
+  }
+
+  newsFor(eventId: number, selectionId: string): NewsVerdict | undefined {
+    return this.news.get(`${eventId}|${selectionId}`);
+  }
+
+  /** Nyhetskoll med Claude och webbsökning (kostar Claude-krediter, högst 10 spel). */
+  checkNews(bets: { analysis: OddsetMatchAnalysis; selection: OddsetSelection }[]): Observable<NewsCheckResult> {
+    const body = {
+      bets: bets.map(({ analysis: a, selection: s }) => ({
+        eventId: a.eventId, selectionId: s.id, homeTeam: a.homeTeam, awayTeam: a.awayTeam, league: a.league,
+        start: a.start, market: s.market, label: s.label, odds: s.odds, probability: s.probability,
+        sharpProbability: s.sharpProbability ?? null, ev: s.ev,
+      })),
+    };
+    return this.http.post<NewsCheckResult>('/api/oddset/news-check', body).pipe(tap(r => {
+      this.lastNewsCheck = r;
+      for (const v of r.verdicts) this.news.set(`${v.eventId}|${v.selectionId}`, v);
+    }));
+  }
+
+  /**
+   * Lägger ett spel från värdesökningen på kupongen. Matchen läggs till bland de valda.
+   * Returnerar false om kupongen redan är full.
+   */
+  addFromScan(a: OddsetMatchAnalysis, s: OddsetSelection): boolean {
+    if (!this.selected.has(a.eventId)) {
+      if (this.selected.size >= MAX_ODDSET_EVENTS) return false;
+      const full = (label: string) =>
+        a.candidates.find(c => c.market === 'Fulltid' && c.label.startsWith(label))?.odds ?? null;
+      this.selected.set(a.eventId, {
+        id: a.eventId, homeTeam: a.homeTeam, awayTeam: a.awayTeam, start: a.start, league: a.league,
+        oddsHome: full('1 '), oddsDraw: full('X '), oddsAway: full('2 '),
+      });
+    }
+    if (!this.analyses.some(x => x.eventId === a.eventId)) {
+      this.analyses = [...this.analyses, a];
+      this.analyzedBetTypes = this.betTypesKey;
+    }
+    this.choose(a, s);
+    if (this.sizes.size === 0) this.sizes = new Set([this.legs.size]);
+    return true;
   }
 
   /** Byter spel i en match. Claudes bedömning gäller bara Claudes eget val. */

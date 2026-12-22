@@ -38,11 +38,82 @@ public class ClaudeClient
 
     public string Model => _model;
 
+    /// <summary>Fritextsvar från en webbsökning, med förbrukning för kostnadsberäkning.</summary>
+    public sealed record ResearchResult(string Text, int Searches, long InputTokens, long OutputTokens, string Model);
+
+    /// <summary>
+    /// Låter Claude söka på webben (högst <paramref name="maxSearches"/> sökningar) och svara i fritext.
+    /// Strukturerad output går inte att kombinera med webbsökningens källhänvisningar, så svaret
+    /// görs om till JSON i ett separat anrop. Returnerar null om modellen avböjer.
+    /// </summary>
+    public async Task<ResearchResult?> ResearchAsync(
+        string system, string prompt, int maxSearches, CancellationToken cancellationToken = default)
+    {
+        if (_client is null)
+            throw new InvalidOperationException("Claude är inte konfigurerad (saknar API-nyckel).");
+
+        _logger.LogInformation("Nyhetskoll med webbsökning via Claude ({Model}), högst {Max} sökningar", _model, maxSearches);
+
+        List<BetaMessageParam> messages = [new BetaUserMessageParam { Content = prompt }];
+        var text = new System.Text.StringBuilder();
+        int searches = 0;
+        long input = 0, output = 0;
+        string? container = null;
+        string model = _model;
+
+        // pause_turn = serverns sökloop nådde sin gräns; skicka tillbaka svaret oförändrat för att fortsätta
+        for (int round = 0; round < 4; round++)
+        {
+            var response = await _client.Beta.Messages.Create(new MessageCreateParams
+            {
+                Model = _model,
+                MaxTokens = 8000,
+                Betas = [AnthropicBeta.ServerSideFallback2026_07_01],
+                Fallbacks = new Default(),
+                System = system,
+                OutputConfig = new BetaOutputConfig { Effort = Effort.Medium },
+                Tools = [new BetaToolUnion(new BetaWebSearchTool20260318 { MaxUses = maxSearches })],
+                Container = container,
+                Messages = messages,
+            }, cancellationToken);
+
+            model = response.Model;
+            input += response.Usage.InputTokens + (response.Usage.CacheCreationInputTokens ?? 0)
+                     + (response.Usage.CacheReadInputTokens ?? 0);
+            output += response.Usage.OutputTokens;
+            searches += (int)(response.Usage.ServerToolUse?.WebSearchRequests ?? 0);
+            if (response.Container is { } live) container = live.ID;
+
+            if (response.StopReason == "refusal")
+            {
+                _logger.LogWarning("Claude avböjde nyhetskollen (kategori: {Category})", response.StopDetails?.Category);
+                return null;
+            }
+
+            foreach (var t in response.Content.Select(b => b.Value).OfType<BetaTextBlock>())
+                text.Append(t.Text);
+
+            if (response.StopReason != "pause_turn") break;
+            messages.Add(new BetaAssistantMessageParam
+            {
+                Content = response.Content.Select(b => new BetaContentBlockParam(b.Json)).ToList(),
+            });
+        }
+
+        _logger.LogInformation("Nyhetskoll klar: {Searches} sökningar, {In} in-tokens, {Out} ut-tokens", searches, input, output);
+        return new ResearchResult(text.ToString(), searches, input, output, model);
+    }
+
     /// <summary>
     /// Skickar en prompt och returnerar JSON-texten som följer <paramref name="schema"/>.
     /// Returnerar null om modellen avböjer (även efter fallback).
     /// </summary>
     public async Task<string?> GetStructuredJsonAsync(
+        string system, string prompt, Dictionary<string, JsonElement> schema, CancellationToken cancellationToken = default)
+        => (await GetStructuredJsonWithUsageAsync(system, prompt, schema, cancellationToken)).Json;
+
+    /// <summary>Som <see cref="GetStructuredJsonAsync"/>, men med förbrukade tokens.</summary>
+    public async Task<(string? Json, long InputTokens, long OutputTokens)> GetStructuredJsonWithUsageAsync(
         string system, string prompt, Dictionary<string, JsonElement> schema, CancellationToken cancellationToken = default)
     {
         if (_client is null)
@@ -65,14 +136,16 @@ public class ClaudeClient
             Messages = [new BetaUserMessageParam { Content = prompt }],
         }, cancellationToken);
 
+        long inTokens = response.Usage.InputTokens + (response.Usage.CacheCreationInputTokens ?? 0)
+                        + (response.Usage.CacheReadInputTokens ?? 0);
         if (response.StopReason == "refusal")
         {
             _logger.LogWarning("Claude avböjde förfrågan (kategori: {Category})", response.StopDetails?.Category);
-            return null;
+            return (null, inTokens, response.Usage.OutputTokens);
         }
 
         var text = string.Concat(response.Content.Select(b => b.Value).OfType<BetaTextBlock>().Select(t => t.Text));
         _logger.LogDebug("Claude ({Model}) svarade med {Length} tecken", response.Model, text.Length);
-        return text;
+        return (text, inTokens, response.Usage.OutputTokens);
     }
 }

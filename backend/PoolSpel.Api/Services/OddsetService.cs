@@ -44,6 +44,11 @@ public partial class OddsetService : IOddsetService
 
     public const int MaxEvents = 8;
 
+    /// <summary>Högst så många matcher i en värdesökning (varje match är ett anrop till Oddset).</summary>
+    public const int MaxScanEvents = 60;
+    public const int MaxScanLeagues = 12;
+    private static readonly SemaphoreSlim EventThrottle = new(6, 6);
+
     /// <summary>Antal ligor (populära först) vars matcher räknas när ligalistan byggs.</summary>
     private const int LeaguesToCheck = 30;
 
@@ -176,6 +181,7 @@ public partial class OddsetService : IOddsetService
 
         // Ligor med matcher först (i Oddsets ordning), sedan okontrollerade, sist de utan matcher
         var result = checkedCounts.Concat(ordered.Skip(LeaguesToCheck))
+            .Select(l => l with { Sharp = SharpOddsService.SportKeys.ContainsKey(l.Path) })
             .Select((l, i) => (League: l, Index: i))
             .OrderBy(x => x.League.MatchCount switch { > 0 => 0, null => 1, _ => 2 })
             .ThenBy(x => x.Index)
@@ -253,16 +259,55 @@ public partial class OddsetService : IOddsetService
     /// <summary>"Pengarna tillbaka vid oavgjort" räknas som resultatspel.</summary>
     private static string BetType(OddsetSelection s) => s.Kind == "dnb" ? "result" : s.Kind;
 
-    public async Task<List<OddsetMatchAnalysis>> AnalyzeAsync(
+    public Task<List<OddsetMatchAnalysis>> AnalyzeAsync(
         IReadOnlyList<long> eventIds, bool includeStats, IReadOnlyCollection<string>? betTypes = null,
         bool useClaude = true)
     {
         var allowed = betTypes?.Where(t => BetTypes.Contains(t)).ToHashSet() ?? [];
         if (allowed.Count == 0) allowed = [.. BetTypes];
+        return AnalyzeCoreAsync(eventIds.Distinct().Take(MaxEvents).ToList(), includeStats, allowed, useClaude);
+    }
 
-        var ids = eventIds.Distinct().Take(MaxEvents).ToList();
+    public async Task<OddsetScanResult> ScanAsync(IReadOnlyList<string> paths, DateTime from, DateTime to)
+    {
+        var valid = paths.Where(IsValidPath).Distinct().Take(MaxScanLeagues).ToList();
+        var now = DateTime.UtcNow;
+        if (from < now) from = now;
 
-        var loaded = await Task.WhenAll(ids.Select(LoadEventAsync));
+        var lists = await Task.WhenAll(valid.Select(async p =>
+        {
+            try { return await GetEventsAsync(p); }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Kunde inte hämta matcher i {Path}", p);
+                return [];
+            }
+        }));
+        var inPeriod = lists.SelectMany(l => l)
+            .Where(e => e.Start >= from && e.Start <= to)
+            .DistinctBy(e => e.Id)
+            .OrderBy(e => e.Start)
+            .ToList();
+        var ids = inPeriod.Take(MaxScanEvents).Select(e => e.Id).ToList();
+
+        var analyses = await AnalyzeCoreAsync(ids, includeStats: true, [.. BetTypes], useClaude: false);
+        return new OddsetScanResult(analyses, inPeriod.Count, ids.Count, _sharp.Status.Remaining);
+    }
+
+    private async Task<List<OddsetMatchAnalysis>> AnalyzeCoreAsync(
+        List<long> ids, bool includeStats, HashSet<string> allowed, bool useClaude)
+    {
+        var loaded = await Task.WhenAll(ids.Select(async id =>
+        {
+            await EventThrottle.WaitAsync();
+            try { return await LoadEventAsync(id); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                _logger.LogWarning("Match {Id} gick inte att hämta från Oddset: {Message}", id, ex.Message);
+                return null;
+            }
+            finally { EventThrottle.Release(); }
+        }));
         var events = loaded.Where(e => e is not null).Select(e => e!.Value).ToList();
 
         var statsList = await Task.WhenAll(events.Select(async e =>

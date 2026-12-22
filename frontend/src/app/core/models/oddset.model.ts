@@ -6,6 +6,33 @@ export interface OddsetLeague {
   popular: boolean;
   /** Antal kommande matcher (null = inte kontrollerat). */
   matchCount: number | null;
+  /** Ligan täcks av börsoddsen (värdesökning mot Betfair/Pinnacle). */
+  sharp?: boolean;
+}
+
+/** Claudes nyhetskoll av ett spel. Ändrar inte värdet, bara flaggar. */
+export interface NewsVerdict {
+  eventId: number;
+  selectionId: string;
+  verdict: 'ok' | 'warning' | 'avoid' | 'unknown';
+  reason: string;
+  source: string | null;
+  checkedAt: string;
+}
+
+export interface NewsCheckResult {
+  verdicts: NewsVerdict[];
+  claudeStatus: string;
+  searches: number;
+  costUsd: number | null;
+}
+
+/** Värdesökning över flera ligor och en tidsperiod. */
+export interface OddsetScanResult {
+  analyses: OddsetMatchAnalysis[];
+  matchesInPeriod: number;
+  matchesScanned: number;
+  sharpRemaining: number | null;
 }
 
 export interface OddsetEvent {

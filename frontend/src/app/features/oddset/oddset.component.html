@@ -11,6 +11,160 @@
     </div>
   </section>
 
+  <!-- Värdesökning över ligor och period -->
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2 class="panel-title">Hitta värde</h2>
+        <p class="panel-sub">Söker igenom alla matcher i perioden och visar spel där Oddset betalar mer än börsens rättvisa pris.</p>
+      </div>
+    </div>
+
+    <span class="toolbar-label">Period</span>
+    <div class="chips">
+      @for (p of scanPeriods; track p.value) {
+        <button class="chip-btn" [class.active]="state.scanPeriod === p.value" (click)="setScanPeriod(p.value)"
+                [attr.aria-pressed]="state.scanPeriod === p.value">{{ p.label }}</button>
+      }
+    </div>
+    @if (state.scanPeriod === 'custom') {
+      <div class="scan-range">
+        <label>Från <input class="field" type="datetime-local" [(ngModel)]="state.scanFrom" /></label>
+        <label>Till <input class="field" type="datetime-local" [(ngModel)]="state.scanTo" /></label>
+      </div>
+      @if (!scanRange) { <p class="hint">Välj en period där "till" ligger efter "från" (högst 14 dagar).</p> }
+    }
+
+    <span class="toolbar-label">Ligor</span>
+    @if (loadingLeagues) {
+      <div class="loading"><mat-spinner diameter="24" /><span>Hämtar ligor…</span></div>
+    } @else {
+      <div class="chips">
+        @for (l of scanLeagues; track l.path) {
+          <button class="chip-btn" [class.active]="state.scanPaths.has(l.path)" (click)="toggleScanLeague(l.path)"
+                  [attr.aria-pressed]="state.scanPaths.has(l.path)">
+            @if (state.scanPaths.has(l.path)) { <mat-icon>check</mat-icon> }{{ leagueLabel(l) }}
+          </button>
+        }
+        @if (hasMoreScanLeagues || showAllScanLeagues) {
+          <button class="chip-btn" (click)="showAllScanLeagues = !showAllScanLeagues">
+            <mat-icon>{{ showAllScanLeagues ? 'expand_less' : 'expand_more' }}</mat-icon>
+            {{ showAllScanLeagues ? 'Färre' : 'Fler ligor' }}
+          </button>
+        }
+      </div>
+    }
+
+    <span class="toolbar-label">Speltyper</span>
+    <div class="chips">
+      @for (t of betTypeOptions; track t.value) {
+        <button class="chip-btn" [class.active]="state.betTypes.has(t.value)" (click)="toggleBetType(t.value)"
+                [attr.aria-pressed]="state.betTypes.has(t.value)">
+          <mat-icon>{{ state.betTypes.has(t.value) ? 'check' : t.icon }}</mat-icon>{{ t.label }}
+        </button>
+      }
+    </div>
+
+    <div class="cta-row">
+      <span class="faint scan-cost">
+        Kostar högst {{ scanCost }} av dina börsanrop@if (state.sharpRemaining !== null) { ({{ state.sharpRemaining }} kvar)}. Inga Claude-krediter.
+      </span>
+      <button class="btn btn-primary" (click)="scanValue()"
+              [disabled]="scanning || !scanRange || state.scanPaths.size === 0">
+        <mat-icon>{{ scanning ? 'hourglass_top' : 'travel_explore' }}</mat-icon>
+        {{ scanning ? 'Söker…' : 'Sök värde i ' + state.scanPaths.size + (state.scanPaths.size === 1 ? ' liga' : ' ligor') }}
+      </button>
+    </div>
+
+    @if (scanning) {
+      <div class="loading"><mat-spinner diameter="32" />
+        <span>Hämtar matcher, Oddsets spel och börsodds…<br><span class="faint">Brukar ta 10–30 sekunder.</span></span>
+      </div>
+    }
+    @if (!scanning && state.scan; as scan) {
+      <p class="hint sharp-status">
+        <mat-icon>swap_horiz</mat-icon>
+        <span>
+          {{ scan.matchesScanned }} matcher genomsökta@if (scan.matchesInPeriod > scan.matchesScanned) { (av {{ scan.matchesInPeriod }} – korta perioden för att få med alla)},
+          börsodds för {{ scanSharpCount }}. {{ scanBets.length }} plusspel i {{ scanMatchesWithValue }} matcher.
+        </span>
+      </p>
+
+      @if (scanBets.length > 0) {
+        <div class="chips scan-sort">
+          <button class="chip-btn" [class.active]="scanSort === 'ev'" (click)="scanSort = 'ev'">Högst värde</button>
+          <button class="chip-btn" [class.active]="scanSort === 'time'" (click)="scanSort = 'time'">Tidigast</button>
+        </div>
+        <div class="alt-list">
+          <div class="alt-legend"><span>Spel</span><span>Odds</span><span>Chans</span><span>Värde</span></div>
+          @for (v of scanBets.slice(0, scanShown); track v.selection.id) {
+            <div class="scan-item">
+            <button type="button" class="alt-row" [class.chosen]="isChosen(v.analysis, v.selection)" (click)="addScanBet(v)">
+              <span class="alt-name">
+                <small>{{ v.analysis.start | date:'EEE d/M HH:mm':'':'sv' }} · {{ v.analysis.homeTeam }} – {{ v.analysis.awayTeam }}</small>
+                {{ v.selection.label }}
+                @if (v.selection.sharpProbability != null) {
+                  <small>{{ v.selection.market }} · Oddset {{ pct(v.selection.marketProbability) }} · börsen {{ pct(v.selection.sharpProbability) }}</small>
+                } @else {
+                  <small>{{ v.selection.market }} · Oddset {{ pct(v.selection.marketProbability) }} · bara modell</small>
+                }
+              </span>
+              <span class="num">{{ odds(v.selection.odds) }}</span>
+              <span class="num">{{ pct(v.selection.probability) }}</span>
+              <span class="num" [class]="evClass(v.selection.ev)">{{ ev(v.selection.ev) }}</span>
+            </button>
+            @if (news(v); as n) {
+              <div class="news-line">
+                <span class="tag" [class]="newsLabel(n).cls"><mat-icon>{{ newsLabel(n).icon }}</mat-icon>{{ newsLabel(n).text }}</span>
+                <span>{{ n.reason }}
+                  @if (n.source) { <a [href]="n.source" target="_blank" rel="noopener noreferrer">Källa</a> }
+                </span>
+              </div>
+            }
+            </div>
+          }
+        </div>
+        @if (scanBets.length > scanShown) {
+          <button class="btn btn-ghost btn-sm alt-toggle" (click)="scanShown = scanShown + 25">
+            <mat-icon>expand_more</mat-icon>Visa fler ({{ scanBets.length - scanShown }} till)
+          </button>
+        }
+      } @else if (scan.matchesScanned > 0) {
+        <p class="hint">Inga plusspel bland de valda speltyperna – Oddset betalar inte mer än börsens pris för något spel. Det är vanligt; prova fler ligor eller en längre period.</p>
+      }
+      @if (scanHiddenLongshots > 0 || showLongshots) {
+        <button class="btn btn-ghost btn-sm alt-toggle" (click)="showLongshots = !showLongshots">
+          <mat-icon>{{ showLongshots ? 'visibility_off' : 'visibility' }}</mat-icon>
+          {{ showLongshots ? 'Dölj skrällar' : 'Visa ' + scanHiddenLongshots + ' skrällar (under 25 % chans)' }}
+        </button>
+      }
+      @if (scanBets.length > 0) {
+        <div class="news-check">
+          <div>
+            <strong>Nyhetskoll med Claude</strong>
+            <p class="faint">
+              Claude söker efter skador, avstängningar och startelvor för de {{ newsTargets.length || 'kollade' }} bästa
+              spelen och flaggar OK, Varning eller Avstå. Värdet ändras inte. Kostar ungefär 2–4 kr per körning.
+            </p>
+            @if (state.lastNewsCheck; as last) {
+              @if (last.costUsd !== null && last.searches > 0) {
+                <p class="faint">Senaste kollen: {{ last.searches }} sökningar, ca {{ usd(last.costUsd) }}.</p>
+              }
+            }
+          </div>
+          <button class="btn btn-ghost" (click)="checkNews()" [disabled]="newsChecking || newsTargets.length === 0">
+            <mat-icon>{{ newsChecking ? 'hourglass_top' : 'newspaper' }}</mat-icon>
+            {{ newsChecking ? 'Claude söker nyheter…' : newsTargets.length === 0 ? 'Topplistan är kollad' : 'Kolla topp ' + newsTargets.length }}
+          </button>
+        </div>
+        @if (newsChecking) {
+          <p class="hint">Brukar ta 30–90 sekunder.</p>
+        }
+      }
+      <p class="hint">Tryck på ett spel för att lägga det på kupongen nedan. Odds rör sig – kolla att Oddsets odds finns kvar innan du spelar.</p>
+    }
+  </section>
+
   <!-- 1. Matcher -->
   <section class="panel">
     <div class="panel-head">

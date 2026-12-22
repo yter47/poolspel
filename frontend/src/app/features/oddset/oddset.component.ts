@@ -5,10 +5,12 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { BET_TYPES, BetType, MAX_ODDSET_EVENTS, OddsetService } from '../../core/services/oddset.service';
+import {
+  BET_TYPES, BetType, MAX_ODDSET_EVENTS, OddsetService, ScanPeriod, TOP_FIVE_LEAGUES,
+} from '../../core/services/oddset.service';
 import { CouponSummary, binomial, sizeLabel, summarize } from '../../core/services/oddset-coupon';
 import {
-  CouponLeg, OddsetEvent, OddsetLeague, OddsetMatchAnalysis, OddsetSelection, SelectionKind,
+  CouponLeg, NewsVerdict, OddsetEvent, OddsetLeague, OddsetMatchAnalysis, OddsetSelection, SelectionKind,
 } from '../../core/models/oddset.model';
 
 /** Antal ligor som visas innan "Fler ligor". */
@@ -17,6 +19,18 @@ const ALTERNATIVES_PER_GROUP = 6;
 /** Spel under den här chansen räknas som skrällar och döljs i värdelistan som standard. */
 const LONGSHOT_LIMIT = 0.25;
 const VALUE_LIST_MAX = 20;
+/** Rader som visas i värdesökningen innan "Visa fler". */
+const SCAN_PAGE = 25;
+/** Så många av de bästa plusspelen nyhetskollas åt gången (samma gräns som i backend). */
+const NEWS_CHECK_MAX = 10;
+
+export const SCAN_PERIODS: { value: ScanPeriod; label: string }[] = [
+  { value: 'today', label: 'Idag' },
+  { value: 'tomorrow', label: 'I morgon' },
+  { value: '3d', label: '3 dagar' },
+  { value: '7d', label: '7 dagar' },
+  { value: 'custom', label: 'Eget' },
+];
 
 /** Ett spel med positivt förväntat värde, med matchen det hör till. */
 export interface ValueBet {
@@ -49,6 +63,13 @@ export class OddsetComponent implements OnInit {
   /** Om senaste/pågående analysen använde Claude (false = värdesökning med bara modellen). */
   withClaude = true;
   showLongshots = false;
+
+  readonly scanPeriods = SCAN_PERIODS;
+  scanning = false;
+  newsChecking = false;
+  scanSort: 'ev' | 'time' = 'ev';
+  scanShown = SCAN_PAGE;
+  showAllScanLeagues = false;
 
   /** Matcher där listan med andra spel är utfälld. */
   openAlternatives = new Set<number>();
@@ -296,6 +317,183 @@ export class OddsetComponent implements OnInit {
       for (const s of [...a.candidates, ...a.scorers])
         if (s.ev > 0 && s.probability < LONGSHOT_LIMIT) n++;
     return n;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Värdesökning över ligor och period
+  // ---------------------------------------------------------------------------
+
+  /** Ligor med börsodds: topp 5 först, sedan resten med matcher. */
+  get scanLeagues(): OddsetLeague[] {
+    const sharp = this.leagues.filter(l => l.sharp && l.matchCount !== 0);
+    const top = TOP_FIVE_LEAGUES.map(p => sharp.find(l => l.path === p)).filter((l): l is OddsetLeague => !!l);
+    const rest = sharp.filter(l => !TOP_FIVE_LEAGUES.includes(l.path));
+    const shown = this.showAllScanLeagues ? rest : rest.filter(l => this.state.scanPaths.has(l.path));
+    return [...top, ...shown];
+  }
+
+  get hasMoreScanLeagues(): boolean {
+    return this.leagues.some(l => l.sharp && l.matchCount !== 0 && !TOP_FIVE_LEAGUES.includes(l.path)
+      && !this.state.scanPaths.has(l.path));
+  }
+
+  toggleScanLeague(path: string): void {
+    if (this.state.scanPaths.has(path)) this.state.scanPaths.delete(path);
+    else this.state.scanPaths.add(path);
+  }
+
+  /** Periodens start och slut i lokal tid. */
+  get scanRange(): { from: Date; to: Date } | null {
+    const now = new Date();
+    const day = (offset: number) => {
+      const d = new Date(now);
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() + offset);
+      return d;
+    };
+    switch (this.state.scanPeriod) {
+      case 'today': return { from: now, to: day(1) };
+      case 'tomorrow': return { from: day(1), to: day(2) };
+      case '3d': return { from: now, to: new Date(now.getTime() + 3 * 86_400_000) };
+      case '7d': return { from: now, to: new Date(now.getTime() + 7 * 86_400_000) };
+      case 'custom': {
+        const from = new Date(this.state.scanFrom), to = new Date(this.state.scanTo);
+        return isNaN(from.getTime()) || isNaN(to.getTime()) || to <= from ? null : { from, to };
+      }
+    }
+  }
+
+  setScanPeriod(p: ScanPeriod): void {
+    this.state.scanPeriod = p;
+    if (p === 'custom' && !this.state.scanFrom) {
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const local = (d: Date) =>
+        `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      const now = new Date();
+      this.state.scanFrom = local(now);
+      this.state.scanTo = local(new Date(now.getTime() + 2 * 86_400_000));
+    }
+  }
+
+  /** Ungefärlig kostnad hos odds-API:t (2 anrop per liga, 0 om ligan hämtats de senaste 10 minuterna). */
+  get scanCost(): number {
+    return this.state.scanPaths.size * 2;
+  }
+
+  scanValue(): void {
+    const range = this.scanRange;
+    const paths = [...this.state.scanPaths];
+    if (!range || paths.length === 0 || this.scanning) return;
+    this.scanning = true;
+    this.scanShown = SCAN_PAGE;
+    this.state.runScan(paths, range.from, range.to).subscribe({
+      next: r => {
+        this.scanning = false;
+        if (r.matchesInPeriod === 0)
+          this.snackBar.open('Inga matcher i perioden i de valda ligorna', 'OK', { duration: 4000 });
+      },
+      error: err => {
+        this.scanning = false;
+        this.snackBar.open(typeof err?.error === 'string' ? err.error : 'Sökningen misslyckades', 'OK', { duration: 5000 });
+      },
+    });
+  }
+
+  private scanCandidates(longshots: boolean): ValueBet[] {
+    const kinds = new Set<string>([...this.state.betTypes]);
+    if (kinds.has('result')) kinds.add('dnb');
+    const result: ValueBet[] = [];
+    for (const a of this.state.scan?.analyses ?? []) {
+      for (const s of [...a.candidates, ...a.scorers]) {
+        if (s.ev <= 0 || !kinds.has(s.kind)) continue;
+        if ((s.probability < LONGSHOT_LIMIT) !== longshots && !this.showLongshots) continue;
+        result.push({ analysis: a, selection: s });
+      }
+    }
+    return result;
+  }
+
+  /** Plusspel i värdesökningen, högst värde eller tidigast först. */
+  get scanBets(): ValueBet[] {
+    const list = this.scanCandidates(false);
+    return this.scanSort === 'ev'
+      ? list.sort((x, y) => y.selection.ev - x.selection.ev)
+      : list.sort((x, y) => x.analysis.start.localeCompare(y.analysis.start) || y.selection.ev - x.selection.ev);
+  }
+
+  get scanHiddenLongshots(): number {
+    return this.showLongshots ? 0 : this.scanCandidates(true).length;
+  }
+
+  get scanMatchesWithValue(): number {
+    return new Set(this.scanBets.map(v => v.analysis.eventId)).size;
+  }
+
+  get scanSharpCount(): number {
+    return (this.state.scan?.analyses ?? []).filter(a => a.sharpSource).length;
+  }
+
+  addScanBet(v: ValueBet): void {
+    if (!this.state.addFromScan(v.analysis, v.selection)) {
+      this.snackBar.open(`Kupongen har redan ${this.maxEvents} matcher`, 'OK', { duration: 3000 });
+      return;
+    }
+    this.snackBar.open(`${v.selection.label} lagt på kupongen`, 'OK', { duration: 2500 });
+  }
+
+  /** De bästa plusspelen (högst värde) som inte redan nyhetskollats. */
+  get newsTargets(): ValueBet[] {
+    return [...this.scanBets]
+      .sort((x, y) => y.selection.ev - x.selection.ev)
+      .filter(v => {
+        const n = this.news(v);
+        return !n || n.verdict === 'unknown';
+      })
+      .slice(0, NEWS_CHECK_MAX);
+  }
+
+  news(v: ValueBet): NewsVerdict | undefined {
+    return this.state.newsFor(v.analysis.eventId, v.selection.id);
+  }
+
+  newsLabel(n: NewsVerdict): { text: string; icon: string; cls: string } {
+    switch (n.verdict) {
+      case 'ok': return { text: 'OK', icon: 'check_circle', cls: 'good' };
+      case 'warning': return { text: 'Varning', icon: 'warning', cls: 'warn' };
+      case 'avoid': return { text: 'Avstå', icon: 'block', cls: 'bad' };
+      default: return { text: 'Ej kollad', icon: 'help', cls: '' };
+    }
+  }
+
+  checkNews(): void {
+    const targets = this.newsTargets;
+    if (targets.length === 0 || this.newsChecking) return;
+    this.newsChecking = true;
+    this.state.checkNews(targets).subscribe({
+      next: r => {
+        this.newsChecking = false;
+        const msg = this.newsStatusMessage(r.claudeStatus);
+        if (msg) this.snackBar.open(msg, 'OK', { duration: 6000 });
+      },
+      error: err => {
+        this.newsChecking = false;
+        this.snackBar.open(typeof err?.error === 'string' ? err.error : 'Nyhetskollen misslyckades', 'OK', { duration: 5000 });
+      },
+    });
+  }
+
+  private newsStatusMessage(status: string): string | null {
+    switch (status) {
+      case 'off': return 'Claude är avstängt eller saknar API-nyckel.';
+      case 'no-credits': return 'Claude-saldot är slut. Fyll på under Billing i Claude Console.';
+      case 'auth': return 'Claude API-nyckeln fungerar inte.';
+      case 'refused': case 'error': return 'Claude svarade inte den här gången. Försök igen om en stund.';
+      default: return null;
+    }
+  }
+
+  usd(v: number): string {
+    return `${v.toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00a0$`;
   }
 
   /** Sammanfattning av börsoddsen i senaste analysen. */

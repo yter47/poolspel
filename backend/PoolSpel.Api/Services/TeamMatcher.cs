@@ -114,8 +114,10 @@ public static class TeamMatcher
     /// <summary>Likhet 0–1 mellan ett efterfrågat namn och ett kandidatnamn.</summary>
     public static double Score(string query, string candidate)
     {
+        // Alias på båda sidor: källor som skriver ut hela namnet ("Borussia Monchengladbach")
+        // ska matcha även när frågan förkortas till football-datas namn ("M'gladbach").
         var q = Tokens(Canonical(query));
-        var c = Tokens(candidate);
+        var c = Tokens(Canonical(candidate));
         if (q.Count == 0 || c.Count == 0) return 0;
         if (q.SequenceEqual(c)) return 1.0;
 

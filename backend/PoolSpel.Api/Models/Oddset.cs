@@ -3,8 +3,31 @@ namespace PoolSpel.Api.Models;
 /// <summary>
 /// En liga i Oddsets fotbollsutbud. Path används i listView-anropet.
 /// EventCount räknar även långtidsspel; MatchCount är antalet kommande matcher (null = inte kontrollerat).
+/// Sharp = ligan täcks av börsoddsen (värdesökning mot Betfair/Pinnacle).
 /// </summary>
-public record OddsetLeague(string Path, string Name, string Country, int EventCount, bool Popular, int? MatchCount = null);
+public record OddsetLeague(string Path, string Name, string Country, int EventCount, bool Popular, int? MatchCount = null,
+    bool Sharp = false);
+
+/// <summary>Ett plusspel som Claude ska nyhetskolla.</summary>
+public record NewsCheckBet(
+    long EventId, string SelectionId, string HomeTeam, string AwayTeam, string League, DateTime Start,
+    string Market, string Label, double Odds, double Probability, double? SharpProbability, double Ev);
+
+/// <summary>Claudes bedömning av ett spel: "ok", "warning", "avoid" eller "unknown" (hann inte kollas).</summary>
+public record NewsVerdict(long EventId, string SelectionId, string Verdict, string Reason, string? Source, DateTime CheckedAt);
+
+public record NewsCheckResult(
+    List<NewsVerdict> Verdicts,
+    string ClaudeStatus,     // "ok", "off", "no-credits", "auth", "refused", "error"
+    int Searches,            // webbsökningar i den här körningen (0 om allt kom från cachen)
+    double? CostUsd);        // uppskattad kostnad, null om modellens pris är okänt
+
+/// <summary>Resultat av en värdesökning över flera ligor och en tidsperiod.</summary>
+public record OddsetScanResult(
+    List<OddsetMatchAnalysis> Analyses,
+    int MatchesInPeriod,     // matcher i perioden i de valda ligorna
+    int MatchesScanned,      // varav analyserade (högst OddsetService.MaxScanEvents)
+    int? SharpRemaining);    // anrop kvar denna månad hos odds-API:t
 
 /// <summary>Kommande match med 1X2-odds (decimalodds, null om spelet saknas).</summary>
 public record OddsetEvent(

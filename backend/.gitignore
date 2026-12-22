@@ -6,3 +6,6 @@ obj/
 
 # Känslig konfiguration – lägg riktiga nycklar i appsettings.Development.json
 PoolSpel.Api/appsettings.Development.json
+
+# Loggar från appen (nyhetskoll m.m.)
+PoolSpel.Api/data/

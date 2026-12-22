@@ -85,6 +85,7 @@ builder.Services.AddScoped<IRoundService, RoundService>();
 builder.Services.AddScoped<ISavedSystemService, SavedSystemService>();
 builder.Services.AddScoped<IOutcomeService, OutcomeService>();
 builder.Services.AddScoped<IOddsetService, OddsetService>();
+builder.Services.AddScoped<NewsCheckService>();
 
 // Komprimera API-svar och den byggda frontenden (viktigt på mobilnät)
 builder.Services.AddResponseCompression(options =>
