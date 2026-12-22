@@ -41,10 +41,17 @@ public static class SnapshotPlanner
             .Min();
     }
 
+    /// <summary>
+    /// Omgångar som borde vara öppna men saknas i svaret. Ett tomt eller konstigt svar får inte
+    /// tolkas som att omgången är slut, för då går resten av bilderna före spelstopp förlorade.
+    /// </summary>
+    public static List<OpenDraw> Missing(IEnumerable<OpenDraw> known, IReadOnlyCollection<OpenDraw> open, DateTime now) =>
+        known.Where(k => k.CloseTime > now && open.All(o => o.DrawNumber != k.DrawNumber)).ToList();
+
     /// <summary>Första anropet efter start, så att en omstart inte ger onödiga anrop.</summary>
     public static DateTime FirstCheck(IEnumerable<KnownRound> openRounds, DateTime now) =>
         openRounds
-            .Select(r => NextCheck([r.CloseTime], r.LatestSnapshot))
+            .Select(r => NextCheck([r.Draw.CloseTime], r.LatestSnapshot))
             .DefaultIfEmpty(now)
             .Min();
 
@@ -75,6 +82,6 @@ public static class SnapshotPlanner
 }
 
 /// <summary>En öppen omgång som redan har minst en bild sparad.</summary>
-public record KnownRound(DateTime CloseTime, DateTime LatestSnapshot);
+public record KnownRound(OpenDraw Draw, DateTime LatestSnapshot);
 
 public record OpenDraw(string DrawNumber, DateTime CloseTime);

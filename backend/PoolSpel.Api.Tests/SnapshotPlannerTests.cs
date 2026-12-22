@@ -34,8 +34,8 @@ public class SnapshotPlannerTests
     [Fact]
     public void Restart_waits_for_the_next_stage_when_the_round_is_already_saved()
     {
-        Assert.Equal(Before(24), SnapshotPlanner.FirstCheck([new(Close, Before(30))], Before(28)));
-        Assert.True(SnapshotPlanner.FirstCheck([new(Close, Before(30))], Before(10)) <= Before(10));
+        Assert.Equal(Before(24), SnapshotPlanner.FirstCheck([new(new("4985", Close), Before(30))], Before(28)));
+        Assert.True(SnapshotPlanner.FirstCheck([new(new("4985", Close), Before(30))], Before(10)) <= Before(10));
         Assert.Equal(Before(28), SnapshotPlanner.FirstCheck([], Before(28)));
     }
 

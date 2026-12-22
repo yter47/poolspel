@@ -16,6 +16,7 @@ public class AutomationService(
 {
     private static readonly TimeSpan StartDelay = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan TickInterval = TimeSpan.FromMinutes(1);
+    private const int MaxMissingRetries = 3;
 
     private readonly SnapshotJob[] _snapshotJobs = [new("stryktipset"), new("europatipset")];
     private readonly Job _settlementJob = new("rättning");
@@ -75,22 +76,35 @@ public class AutomationService(
         }
     }
 
-    private static async Task<DateTime> SnapshotAsync(SnapshotJob job, IServiceProvider services, CancellationToken ct)
+    private async Task<DateTime> SnapshotAsync(SnapshotJob job, IServiceProvider services, CancellationToken ct)
     {
         var snapshots = services.GetRequiredService<RoundSnapshotService>();
         if (!job.Planned)
         {
             var known = await snapshots.GetKnownRoundsAsync(job.Name, ct);
-            var now = services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+            var now = Now;
             var first = SnapshotPlanner.FirstCheck(known, now);
-            job.OpenCloseTimes = known.Select(r => r.CloseTime).ToList();
+            job.Open = known.Select(r => r.Draw).ToList();
             job.Planned = true;
             if (first > now) return first;
         }
 
         var check = await snapshots.CheckAsync(job.Name, ct);
-        job.OpenCloseTimes = check.OpenCloseTimes;
-        return SnapshotPlanner.NextCheck(check.OpenCloseTimes, check.FetchedAt);
+        var missing = SnapshotPlanner.Missing(job.Open, check.Open, check.FetchedAt);
+        job.Open = [.. check.Open, .. missing];
+        var next = SnapshotPlanner.NextCheck(job.Open.Select(d => d.CloseTime), check.FetchedAt);
+
+        // Fråga om några gånger, men en omgång som verkligen är borta ska inte ge anrop i dagar
+        if (missing.Count == 0 || job.MissingRetries >= MaxMissingRetries)
+        {
+            job.MissingRetries = 0;
+            return next;
+        }
+        job.MissingRetries++;
+        logger.LogWarning("{Game} {DrawNumbers} saknas i svaret från Svenska Spel fast spelstopp inte har passerat.",
+            job.Name, string.Join(", ", missing.Select(d => d.DrawNumber)));
+        var retry = ApiFailure.RetryAt(check.FetchedAt, job.MissingRetries);
+        return retry < next ? retry : next;
     }
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -109,8 +123,9 @@ public class AutomationService(
     private sealed class SnapshotJob(string game) : Job(game)
     {
         public bool Planned { get; set; }
-        public List<DateTime> OpenCloseTimes { get; set; } = [];
+        public List<OpenDraw> Open { get; set; } = [];
+        public int MissingRetries { get; set; }
         public override DateTime? NextImportant(DateTime now) =>
-            OpenCloseTimes.Select(c => SnapshotPlanner.NextStage(c, now)).Min();
+            Open.Select(d => SnapshotPlanner.NextStage(d.CloseTime, now)).Min();
     }
 }

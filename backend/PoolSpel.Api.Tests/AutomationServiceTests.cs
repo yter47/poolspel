@@ -196,6 +196,41 @@ public class AutomationServiceTests
         Assert.InRange(app.Snapshots()[^1].MinutesBeforeClose, 1, 8);
     }
 
+    [Theory]
+    [InlineData("""{"draws":[]}""")]
+    [InlineData("""{"error":null}""")]
+    [InlineData("""{"draws":[{"drawNumber":4985,"drawState":"Paused"}]}""")]
+    public async Task One_odd_answer_does_not_lose_the_remaining_snapshots(string answer)
+    {
+        foreach (var restart in new[] { false, true })
+        {
+            var app = new App(Close.AddHours(-30), OpenRound(Close));
+            await app.RunUntilAsync(Close.AddHours(-3));
+            if (restart) app.Restart();
+            app.Api.Respond = _ => Json(answer);
+            await app.Job.RunDueAsync(default);
+            app.Clock.Now = app.Clock.Now.AddMinutes(1);
+            app.Api.Respond = OpenRound(Close);
+            await app.RunUntilAsync(Close.AddHours(1));
+
+            var minutes = app.Snapshots().Select(s => s.MinutesBeforeClose).ToList();
+            Assert.Equal([1800, 1440], minutes.Take(2));
+            Assert.InRange(minutes[2], 170, 179);
+            Assert.Equal([45, 10], minutes.Skip(3));
+        }
+    }
+
+    [Fact]
+    public async Task Round_that_is_really_gone_gives_few_calls()
+    {
+        var app = new App(Close.AddDays(-5), OpenRound(Close));
+        await app.Job.RunDueAsync(default);
+        app.Api.Respond = path => path.EndsWith("/draws") ? Draws() : NotFound();
+        await app.RunUntilAsync(Close);
+
+        Assert.InRange(app.Api.Calls.Count(c => c == "stryktipset/draws"), 5, 35);
+    }
+
     // -- Artighet mot API:t ---------------------------------------------------
 
     [Fact]

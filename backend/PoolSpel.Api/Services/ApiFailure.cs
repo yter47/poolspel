@@ -15,8 +15,9 @@ public static class ApiFailure
     public static bool IsBlocked(Exception ex) =>
         HttpError(ex)?.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests;
 
-    /// <summary>Ingen kontakt alls, t.ex. innan nätet är uppe när datorn vaknat.</summary>
-    public static bool IsOffline(Exception ex) => HttpError(ex) is { StatusCode: null };
+    /// <summary>Inget svar alls, t.ex. innan nätet är uppe när datorn vaknat, eller för att tiden gick ut.</summary>
+    public static bool IsOffline(Exception ex) =>
+        HttpError(ex) is { StatusCode: null } || Find<TimeoutException>(ex) is not null;
 
     /// <summary>
     /// 2, 4, 8 … minuter, högst en timme. Ett viktigt klockslag (steget närmast spelstopp)
@@ -29,10 +30,12 @@ public static class ApiFailure
         return important > now && important < retry ? important.Value : retry;
     }
 
-    private static HttpRequestException? HttpError(Exception? ex)
+    private static HttpRequestException? HttpError(Exception ex) => Find<HttpRequestException>(ex);
+
+    private static T? Find<T>(Exception? ex) where T : Exception
     {
         for (; ex is not null; ex = ex.InnerException)
-            if (ex is HttpRequestException http) return http;
+            if (ex is T found) return found;
         return null;
     }
 }

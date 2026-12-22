@@ -55,6 +55,8 @@ public class SettlementPlannerTests
         Assert.False(ApiFailure.IsOffline(Wrapped(HttpStatusCode.BadGateway)));
         Assert.True(ApiFailure.IsBlocked(Wrapped(HttpStatusCode.TooManyRequests)));
         Assert.False(ApiFailure.IsBlocked(Wrapped(HttpStatusCode.BadGateway)));
+        // Så ser en timeout i HttpClient ut
+        Assert.True(ApiFailure.IsOffline(new InvalidOperationException("fel", new TaskCanceledException("tid", new TimeoutException()))));
         Assert.False(ApiFailure.IsOffline(new InvalidOperationException("Omgången hittades inte")));
     }
 }

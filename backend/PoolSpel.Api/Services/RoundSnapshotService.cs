@@ -21,13 +21,13 @@ public class RoundSnapshotService(
         var now = clock.GetUtcNow().UtcDateTime;
         var snapshots = await db.RoundSnapshots
             .Where(s => s.Round.GameType == game && s.CloseTime > now)
-            .Select(s => new { s.RoundId, s.CloseTime, s.FetchedAt })
+            .Select(s => new { s.Round.DrawNumber, s.CloseTime, s.FetchedAt })
             .ToListAsync(ct);
 
         return snapshots
-            .GroupBy(s => s.RoundId)
+            .GroupBy(s => s.DrawNumber)
             .Select(g => g.MaxBy(s => s.FetchedAt)!)
-            .Select(s => new KnownRound(s.CloseTime, s.FetchedAt))
+            .Select(s => new KnownRound(new OpenDraw(s.DrawNumber, s.CloseTime), s.FetchedAt))
             .ToList();
     }
 
@@ -39,19 +39,16 @@ public class RoundSnapshotService(
         var fetchedAt = clock.GetUtcNow().UtcDateTime;
 
         if (json?["draws"] is not JsonArray draws)
-        {
-            logger.LogWarning("Oväntat svar för {Game}: ingen 'draws'-lista.", game);
-            return new SnapshotCheck(fetchedAt, []);
-        }
+            throw new InvalidOperationException("Oväntat svar från Svenska Spel: ingen 'draws'-lista.");
 
-        var closeTimes = new List<DateTime>();
+        var open = new List<OpenDraw>();
         foreach (var node in draws)
         {
             if (SnapshotPlanner.ReadOpenDraw(node, fetchedAt) is not { } draw) continue;
-            closeTimes.Add(draw.CloseTime);
+            open.Add(draw);
             await SaveIfDueAsync(game, draw, node!, fetchedAt, ct);
         }
-        return new SnapshotCheck(fetchedAt, closeTimes);
+        return new SnapshotCheck(fetchedAt, open);
     }
 
     private async Task SaveIfDueAsync(string game, OpenDraw draw, JsonNode node, DateTime fetchedAt, CancellationToken ct)
@@ -79,5 +76,5 @@ public class RoundSnapshotService(
     }
 }
 
-/// <summary>När svaret kom och spelstopp för de omgångar som var öppna.</summary>
-public record SnapshotCheck(DateTime FetchedAt, List<DateTime> OpenCloseTimes);
+/// <summary>När svaret kom och vilka omgångar som var öppna.</summary>
+public record SnapshotCheck(DateTime FetchedAt, List<OpenDraw> Open);
