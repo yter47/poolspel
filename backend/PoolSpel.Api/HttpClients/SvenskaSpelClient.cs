@@ -51,13 +51,23 @@ public class SvenskaSpelClient
     /// Hämtar rådata (JSON) för en specifik omgång via drawNumber.
     /// Returnerar null om omgången inte finns (404).
     /// </summary>
-    public async Task<JsonNode?> GetDrawByNumberJsonAsync(string game, string drawNumber)
+    public Task<JsonNode?> GetDrawByNumberJsonAsync(string game, string drawNumber) =>
+        GetOrNullAsync(game, drawNumber);
+
+    /// <summary>
+    /// Hämtar det officiella resultatet (rätta tecken och utdelning) för en omgång.
+    /// Returnerar null om omgången inte är avgjord ännu (404).
+    /// </summary>
+    public Task<JsonNode?> GetDrawResultJsonAsync(string game, string drawNumber) =>
+        GetOrNullAsync(game, $"{drawNumber}/result");
+
+    private async Task<JsonNode?> GetOrNullAsync(string game, string subPath)
     {
         if (!DrawPaths.TryGetValue(game, out var basePath))
             throw new ArgumentException($"Okänt spel: {game}.", nameof(game));
 
-        var path = $"{basePath}/{drawNumber}";
-        _logger.LogInformation("Hämtar omgång {DrawNumber} från Svenska Spels API för spel: {Game}", drawNumber, game);
+        var path = $"{basePath}/{subPath}";
+        _logger.LogInformation("Hämtar {Path} från Svenska Spels API", path);
 
         var response = await _httpClient.GetAsync(path);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
