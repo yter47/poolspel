@@ -9,9 +9,13 @@ import {
   BET_TYPES, BetType, MAX_ODDSET_EVENTS, OddsetService, ScanPeriod, TOP_FIVE_LEAGUES,
 } from '../../core/services/oddset.service';
 import { CouponSummary, binomial, sizeLabel, summarize } from '../../core/services/oddset-coupon';
+import { BOOKMAKERS, BookmakerChoice, bookmakerLabel, priceLine } from '../../core/services/bookmaker';
 import {
   CouponLeg, NewsVerdict, OddsetEvent, OddsetLeague, OddsetMatchAnalysis, OddsetSelection, SelectionKind,
 } from '../../core/models/oddset.model';
+
+import { OddsetNavComponent } from './oddset-nav.component';
+import { OddsetSaveComponent } from './oddset-save.component';
 
 /** Antal ligor som visas innan "Fler ligor". */
 const TopLeagues = 12;
@@ -32,6 +36,15 @@ export const SCAN_PERIODS: { value: ScanPeriod; label: string }[] = [
   { value: 'custom', label: 'Eget' },
 ];
 
+/** Hela kupongen hos ett bolag. summary = null om bolaget saknar något av spelen. */
+export interface CouponOffer {
+  key: string;
+  label: string;
+  legs: CouponLeg[];
+  missing: number;
+  summary: CouponSummary | null;
+}
+
 /** Ett spel med positivt förväntat värde, med matchen det hör till. */
 export interface ValueBet {
   analysis: OddsetMatchAnalysis;
@@ -41,7 +54,10 @@ export interface ValueBet {
 @Component({
   selector: 'app-oddset',
   standalone: true,
-  imports: [DatePipe, FormsModule, MatProgressSpinnerModule, MatSnackBarModule, MatIconModule, MatTooltipModule],
+  imports: [
+    DatePipe, FormsModule, MatProgressSpinnerModule, MatSnackBarModule, MatIconModule, MatTooltipModule,
+    OddsetNavComponent, OddsetSaveComponent,
+  ],
   templateUrl: './oddset.component.html',
 })
 export class OddsetComponent implements OnInit {
@@ -53,6 +69,8 @@ export class OddsetComponent implements OnInit {
   readonly sizeLabel = sizeLabel;
   readonly binomial = binomial;
   readonly Math = Math;
+  readonly bookmakers: { key: BookmakerChoice; label: string }[] = [{ key: 'best', label: 'Bästa odds' }, ...BOOKMAKERS];
+  readonly priceLine = priceLine;
 
   leagues: OddsetLeague[] = [];
   showAllLeagues = false;
@@ -195,7 +213,26 @@ export class OddsetComponent implements OnInit {
   // ---------------------------------------------------------------------------
 
   leg(a: OddsetMatchAnalysis): CouponLeg | undefined {
-    return this.state.legs.get(a.eventId);
+    const l = this.state.legs.get(a.eventId);
+    return l && this.state.legAt(l, this.state.bookmaker);
+  }
+
+  /** Namnet på bolaget i löpande text. */
+  get bookmakerName(): string {
+    return this.state.bookmaker === 'best' ? 'något av bolagen' : bookmakerLabel(this.state.bookmaker);
+  }
+
+  get bookmakerPaysNoMore(): string {
+    return this.state.bookmaker === 'best' ? 'inget av bolagen betalar mer' : `${this.bookmakerName} betalar inte mer`;
+  }
+
+  /** Bolag som saknas i några av matcherna, t.ex. "BetMGM (3 matcher)". */
+  missingBookmakers(analyses: OddsetMatchAnalysis[]): string | null {
+    const parts = BOOKMAKERS
+      .map(b => ({ b, n: analyses.filter(a => a.missingBookmakers?.includes(b.key)).length }))
+      .filter(x => x.n > 0)
+      .map(x => `${x.b.label} (${x.n} ${x.n === 1 ? 'match' : 'matcher'})`);
+    return parts.length ? parts.join(', ') : null;
   }
 
   isChosen(a: OddsetMatchAnalysis, s: OddsetSelection): boolean {
@@ -238,8 +275,35 @@ export class OddsetComponent implements OnInit {
   // Kupong
   // ---------------------------------------------------------------------------
 
+  private offersKey = '';
+  private offersCache: CouponOffer[] = [];
+
+  /** Kupongen hos varje bolag. En kombination måste läggas hos ett och samma bolag. */
+  get couponOffers(): CouponOffer[] {
+    const legs = this.state.analyses.map(a => this.state.legs.get(a.eventId)).filter((l): l is CouponLeg => !!l);
+    const sizes = [...this.state.sizes].filter(k => k <= legs.length);
+    const key = JSON.stringify([legs, sizes, this.validStake]);
+    if (key === this.offersKey) return this.offersCache;
+    this.offersKey = key;
+    this.offersCache = BOOKMAKERS.map(b => {
+      const at = legs.map(l => this.state.legAt(l, b.key));
+      const missing = at.filter(l => l.missing).length;
+      return { ...b, legs: at, missing, summary: missing ? null : summarize(at, sizes, this.validStake) };
+    });
+    return this.offersCache;
+  }
+
+  /** Bolaget som kupongen räknas hos: det valda, eller det som ger mest tillbaka. */
+  get couponOffer(): CouponOffer {
+    const offers = this.couponOffers;
+    return offers.find(o => o.key === this.state.bookmaker)
+      ?? offers.filter(o => o.summary)
+        .reduce<CouponOffer | null>((a, b) => (!a || b.summary!.expectedReturn > a.summary!.expectedReturn + 1e-9 ? b : a), null)
+      ?? offers[0];
+  }
+
   get couponLegs(): CouponLeg[] {
-    return this.state.analyses.map(a => this.state.legs.get(a.eventId)).filter((l): l is CouponLeg => !!l);
+    return this.couponOffer.legs;
   }
 
   get sizeOptions(): number[] {
@@ -251,10 +315,17 @@ export class OddsetComponent implements OnInit {
     else this.state.sizes.add(k);
   }
 
-  get summary(): CouponSummary {
-    const n = this.couponLegs.length;
-    const sizes = [...this.state.sizes].filter(k => k <= n);
-    return summarize(this.couponLegs, sizes, this.validStake);
+  get summary(): CouponSummary | null {
+    return this.couponOffer.summary;
+  }
+
+  /** Valda spelformer som passar antalet spel. */
+  get validSizes(): number[] {
+    return [...this.state.sizes].filter(k => k <= this.couponLegs.length).sort((a, b) => a - b);
+  }
+
+  get validRows(): number {
+    return this.validSizes.reduce((n, k) => n + binomial(this.couponLegs.length, k), 0);
   }
 
   get validStake(): number {
@@ -300,7 +371,8 @@ export class OddsetComponent implements OnInit {
     if (kinds.has('result')) kinds.add('dnb');
     const result: ValueBet[] = [];
     for (const a of this.state.analyses) {
-      for (const s of [...a.candidates, ...a.scorers]) {
+      const v = this.state.view(a);
+      for (const s of [...v.candidates, ...v.scorers]) {
         if (s.ev <= 0 || !kinds.has(s.kind)) continue;
         if (!this.showLongshots && s.probability < LONGSHOT_LIMIT) continue;
         result.push({ analysis: a, selection: s });
@@ -313,7 +385,7 @@ export class OddsetComponent implements OnInit {
   get hiddenLongshots(): number {
     if (this.showLongshots) return 0;
     let n = 0;
-    for (const a of this.state.analyses)
+    for (const a of this.state.analyses.map(x => this.state.view(x)))
       for (const s of [...a.candidates, ...a.scorers])
         if (s.ev > 0 && s.probability < LONGSHOT_LIMIT) n++;
     return n;
@@ -404,7 +476,8 @@ export class OddsetComponent implements OnInit {
     if (kinds.has('result')) kinds.add('dnb');
     const result: ValueBet[] = [];
     for (const a of this.state.scan?.analyses ?? []) {
-      for (const s of [...a.candidates, ...a.scorers]) {
+      const v = this.state.view(a);
+      for (const s of [...v.candidates, ...v.scorers]) {
         if (s.ev <= 0 || !kinds.has(s.kind)) continue;
         if ((s.probability < LONGSHOT_LIMIT) !== longshots && !this.showLongshots) continue;
         result.push({ analysis: a, selection: s });
@@ -527,7 +600,7 @@ export class OddsetComponent implements OnInit {
     ];
     return groups
       .map(g => {
-        const all = a.candidates.filter(s => g.kinds.includes(s.kind));
+        const all = this.state.view(a).candidates.filter(s => g.kinds.includes(s.kind));
         const items = all.slice(0, ALTERNATIVES_PER_GROUP);
         for (const s of all.slice(ALTERNATIVES_PER_GROUP)) {
           if (this.isChosen(a, s) || this.isPick(a, s)) items.push(s);

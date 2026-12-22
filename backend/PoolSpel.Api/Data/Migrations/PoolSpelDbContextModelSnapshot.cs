@@ -22,6 +22,178 @@ namespace PoolSpel.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("PoolSpel.Api.Data.Entities.OddsetBetEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Bookmaker")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ClientKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("PlacedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Sizes")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("StakePerRow")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientKey")
+                        .IsUnique();
+
+                    b.ToTable("oddset_bets", (string)null);
+                });
+
+            modelBuilder.Entity("PoolSpel.Api.Data.Entities.OddsetBetLegEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AwayTeam")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("BetId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ClosingAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("ClosingFairOdds")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("ClosingNote")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ClosingSource")
+                        .HasColumnType("text");
+
+                    b.Property<string>("EnglishAway")
+                        .HasColumnType("text");
+
+                    b.Property<string>("EnglishHome")
+                        .HasColumnType("text");
+
+                    b.Property<long>("EventId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("HomeTeam")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("League")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LeaguePath")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Market")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("NewsCheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NewsReason")
+                        .HasColumnType("text");
+
+                    b.Property<string>("NewsSource")
+                        .HasColumnType("text");
+
+                    b.Property<string>("NewsVerdict")
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("Odds")
+                        .HasPrecision(10, 3)
+                        .HasColumnType("numeric(10,3)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("Probability")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Result")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SelectionId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("SharpAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("SharpFairOdds")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("SharpKey")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SharpSource")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("Start")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BetId");
+
+                    b.ToTable("oddset_bet_legs", (string)null);
+                });
+
+            modelBuilder.Entity("PoolSpel.Api.Data.Entities.OddsetClosingFetchEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Credits")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("FetchedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LeaguePath")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Ok")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("oddset_closing_fetches", (string)null);
+                });
+
             modelBuilder.Entity("PoolSpel.Api.Data.Entities.OutcomeEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -202,6 +374,17 @@ namespace PoolSpel.Api.Data.Migrations
                     b.ToTable("system_results", (string)null);
                 });
 
+            modelBuilder.Entity("PoolSpel.Api.Data.Entities.OddsetBetLegEntity", b =>
+                {
+                    b.HasOne("PoolSpel.Api.Data.Entities.OddsetBetEntity", "Bet")
+                        .WithMany("Legs")
+                        .HasForeignKey("BetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Bet");
+                });
+
             modelBuilder.Entity("PoolSpel.Api.Data.Entities.OutcomeEntity", b =>
                 {
                     b.HasOne("PoolSpel.Api.Data.Entities.RoundEntity", "Round")
@@ -244,6 +427,11 @@ namespace PoolSpel.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("System");
+                });
+
+            modelBuilder.Entity("PoolSpel.Api.Data.Entities.OddsetBetEntity", b =>
+                {
+                    b.Navigation("Legs");
                 });
 
             modelBuilder.Entity("PoolSpel.Api.Data.Entities.RoundEntity", b =>

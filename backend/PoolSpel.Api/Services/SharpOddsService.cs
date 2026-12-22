@@ -9,7 +9,21 @@ namespace PoolSpel.Api.Services;
 /// OneXTwo = [hemma, oavgjort, borta]; OverByLine: linje (t.ex. 2,5) → chans för över.
 /// </summary>
 public sealed record SharpPrices(
-    string Source, DateTime UpdatedAt, double[]? OneXTwo, IReadOnlyDictionary<double, double> OverByLine);
+    string Source, DateTime UpdatedAt, double[]? OneXTwo, IReadOnlyDictionary<double, double> OverByLine,
+    IReadOnlyDictionary<double, (string Source, DateTime UpdatedAt)>? LineSources = null, DateTime? Start = null);
+
+/// <summary>En ligas hämtade odds. Läs matcher via SharpOddsService.Find.</summary>
+public sealed record SharpLeague(List<JsonNode> Events, DateTime FetchedAt);
+
+/// <summary>Krediterna gäller hela kontot, så räknaren delas mellan alla anrop (singleton).</summary>
+public sealed class OddsApiCredits
+{
+    public int? Remaining { get; private set; }
+    public DateTime CheckedAt { get; private set; } = DateTime.MinValue;
+
+    /// <summary>null = okänt. Hellre det än ett gammalt saldo.</summary>
+    public void Set(int? remaining, DateTime now) => (Remaining, CheckedAt) = (remaining, now);
+}
 
 /// <summary>Status för de skarpa oddsen i en analys (visas i appen).</summary>
 public sealed record SharpStatus(bool Configured, int? Remaining, string? Message);
@@ -26,6 +40,9 @@ public class SharpOddsService
 {
     private static readonly TimeSpan OddsCache = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan FailureCache = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan CreditsMaxAge = TimeSpan.FromHours(1);
+    /// <summary>Två marknader (h2h och totals) i en region.</summary>
+    public const int CreditsPerFetch = 2;
     private static readonly SemaphoreSlim FetchLock = new(1, 1);
 
     /// <summary>Börspris räknas som likvitt om skillnaden mellan köp och sälj är högst så här stor.</summary>
@@ -73,26 +90,28 @@ public class SharpOddsService
         ["uefa_nations_league"] = "soccer_uefa_nations_league",
     };
 
-    private sealed record LeagueOdds(List<JsonNode> Events, DateTime FetchedAt);
-
     private readonly OddsApiClient _client;
     private readonly IMemoryCache _cache;
     private readonly ILogger<SharpOddsService> _logger;
     private readonly int _minRemaining;
-    // Krediterna gäller hela kontot, så räknaren delas mellan anrop (tjänsten är scoped)
-    private static int? _remaining;
+    private readonly TimeProvider _time;
+    private readonly OddsApiCredits _credits;
     private string? _message;
 
     public SharpOddsService(OddsApiClient client, IMemoryCache cache, IConfiguration configuration,
-        ILogger<SharpOddsService> logger)
+        ILogger<SharpOddsService> logger, TimeProvider time, OddsApiCredits credits)
     {
+        _time = time;
+        _credits = credits;
         _client = client;
         _cache = cache;
         _logger = logger;
         _minRemaining = configuration.GetValue("OddsApi:MinRemaining", 20);
     }
 
-    public SharpStatus Status => new(_client.HasKey, _remaining, _message);
+    public SharpStatus Status => new(_client.HasKey, _credits.Remaining, _message);
+
+    private DateTime Now => _time.GetUtcNow().UtcDateTime;
 
     /// <summary>Skarpa priser för en match, eller null om ligan inte täcks eller matchen inte hittas.</summary>
     public async Task<SharpPrices?> GetAsync(string leaguePath, string home, string away, DateTime start)
@@ -103,45 +122,72 @@ public class SharpOddsService
             _message = "Ligan finns inte hos börsen";
             return null;
         }
-        var league = await GetLeagueAsync(sport);
+        var (league, _) = await GetLeagueAsync(sport);
         if (league is null) return null;
-        var ev = FindEvent(league.Events, home, away, start);
-        if (ev is null)
-        {
-            _message = "Matchen hittades inte hos börsen";
-            return null;
-        }
-        return Prices(ev, league.FetchedAt);
+        var (found, prices) = Find(league, home, away, start);
+        if (!found) _message = "Matchen hittades inte hos börsen";
+        return prices;
     }
 
-    private async Task<LeagueOdds?> GetLeagueAsync(string sport)
+    /// <summary>Matchen i redan hämtade odds. JsonNode tål inte samtidig läsning, därav låset.</summary>
+    public static (bool Found, SharpPrices? Prices) Find(SharpLeague league, string home, string away, DateTime start)
+    {
+        lock (league)
+        {
+            var ev = FindEvent(league.Events, home, away, start);
+            return ev is null ? (false, null) : (true, Prices(ev, league.FetchedAt));
+        }
+    }
+
+    /// <summary>Ligans odds om de redan är hämtade (kostar inget).</summary>
+    public SharpLeague? Peek(string leaguePath) =>
+        SportKeys.TryGetValue(leaguePath, out var sport) && _cache.TryGetValue($"sharp_{sport}", out SharpLeague? cached)
+            ? cached : null;
+
+    /// <summary>Ligans odds, hämtade vid behov. Cost = null om inget anrop gjordes (cachen räckte).</summary>
+    public async Task<(SharpLeague? League, int? Cost)> FetchAsync(string leaguePath) =>
+        SportKeys.TryGetValue(leaguePath, out var sport) ? await GetLeagueAsync(sport) : (null, null);
+
+    /// <summary>
+    /// Krediter kvar, kontrollerade med ett gratisanrop om uppgiften är äldre än en timme (saldot nollställs
+    /// varje månad, och nyckeln kan användas på annat håll). Null om saldot är okänt.
+    /// </summary>
+    public async Task<int?> CheckRemainingAsync()
+    {
+        var age = Now - _credits.CheckedAt;
+        if (age < (_credits.Remaining is null ? FailureCache : CreditsMaxAge)) return _credits.Remaining;
+        _credits.Set(await _client.GetRemainingAsync(), Now);
+        return _credits.Remaining;
+    }
+
+    private async Task<(SharpLeague? League, int? Cost)> GetLeagueAsync(string sport)
     {
         var key = $"sharp_{sport}";
-        if (_cache.TryGetValue(key, out LeagueOdds? cached)) return cached;
+        if (_cache.TryGetValue(key, out SharpLeague? cached)) return (cached, null);
 
         await FetchLock.WaitAsync();
         try
         {
-            if (_cache.TryGetValue(key, out cached)) return cached;
-            if (_remaining is int left && left < _minRemaining)
+            if (_cache.TryGetValue(key, out cached)) return (cached, null);
+            if (_credits.Remaining < _minRemaining && await CheckRemainingAsync() is int left && left < _minRemaining)
             {
                 _message = $"Bara {left} anrop kvar denna månad – sparas";
-                return null;
+                return (null, null);
             }
-            var (events, remaining) = await _client.GetOddsAsync(sport);
-            if (remaining is not null) _remaining = remaining;
+            var (events, remaining, cost) = await _client.GetOddsAsync(sport);
+            if (remaining is not null) _credits.Set(remaining, Now);
             if (events is null)
             {
                 _message = "Börsoddsen gick inte att hämta";
-                _cache.Set(key, (LeagueOdds?)null, FailureCache);
-                return null;
+                _cache.Set(key, (SharpLeague?)null, FailureCache);
+                return (null, cost ?? 0);
             }
-            var result = new LeagueOdds(events.Where(e => e is not null).Select(e => e!).ToList(), DateTime.UtcNow);
-            _cache.Set(key, (LeagueOdds?)result, OddsCache);
+            var result = new SharpLeague(events.Where(e => e is not null).Select(e => e!).ToList(), Now);
+            _cache.Set(key, (SharpLeague?)result, OddsCache);
             _logger.LogInformation("Skarpa odds för {Sport}: {Count} matcher, {Remaining} anrop kvar",
-                sport, result.Events.Count, _remaining);
+                sport, result.Events.Count, _credits.Remaining);
             _message = null;
-            return result;
+            return (result, cost ?? CreditsPerFetch);
         }
         finally
         {
@@ -213,6 +259,7 @@ public class SharpOddsService
         }
 
         var overByLine = new Dictionary<double, double>();
+        var lineSources = new Dictionary<double, (string, DateTime)>();
         foreach (var key in new[] { "pinnacle", "betfair_ex_eu", "matchbook" })
         {
             if (!books.TryGetValue(key, out var book) || Market(book, "totals")?["outcomes"] is not JsonArray outs) continue;
@@ -224,13 +271,16 @@ public class SharpOddsService
                 if (over > 1 && under > 1 && 1 / over + 1 / under < 1.08)
                 {
                     overByLine[g.Key] = GoalModel.Devig([over, under])[0];
-                    source ??= key == "pinnacle" ? "Pinnacle" : key == "matchbook" ? "Matchbook-börsen" : "Betfair-börsen";
+                    var name = key == "pinnacle" ? "Pinnacle" : key == "matchbook" ? "Matchbook-börsen" : "Betfair-börsen";
+                    lineSources[g.Key] = (name, Updated(book));
+                    source ??= name;
                 }
             }
         }
 
         if (oneXTwo is null && overByLine.Count == 0) return null;
-        return new SharpPrices(source!, updated, oneXTwo, overByLine);
+        return new SharpPrices(source!, updated, oneXTwo, overByLine, lineSources,
+            ev["commence_time"]?.GetValue<DateTime>().ToUniversalTime());
     }
 
     /// <summary>

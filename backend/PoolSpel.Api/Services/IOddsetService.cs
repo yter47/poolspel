@@ -16,9 +16,10 @@ public interface IOddsetService
     /// </summary>
     /// <param name="betTypes">Speltyper att välja bland (se OddsetService.BetTypes). Tomt = alla.</param>
     /// <param name="useClaude">false = modellen väljer, utan Claude-anrop.</param>
+    /// <param name="bookmaker">Bolaget vars odds valet ska bygga på. null eller "best" = högsta oddset.</param>
     Task<List<OddsetMatchAnalysis>> AnalyzeAsync(
         IReadOnlyList<long> eventIds, bool includeStats, IReadOnlyCollection<string>? betTypes = null,
-        bool useClaude = true);
+        bool useClaude = true, string? bookmaker = null);
 
     /// <summary>
     /// Värde i alla matcher i <paramref name="paths"/> som startar mellan <paramref name="from"/> och

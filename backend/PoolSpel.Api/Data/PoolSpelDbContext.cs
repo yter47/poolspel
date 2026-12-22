@@ -10,6 +10,9 @@ public class PoolSpelDbContext(DbContextOptions<PoolSpelDbContext> options) : Db
     public DbSet<OutcomeEntity> Outcomes => Set<OutcomeEntity>();
     public DbSet<SystemResultEntity> SystemResults => Set<SystemResultEntity>();
     public DbSet<RoundSnapshotEntity> RoundSnapshots => Set<RoundSnapshotEntity>();
+    public DbSet<OddsetBetEntity> OddsetBets => Set<OddsetBetEntity>();
+    public DbSet<OddsetBetLegEntity> OddsetBetLegs => Set<OddsetBetLegEntity>();
+    public DbSet<OddsetClosingFetchEntity> OddsetClosingFetches => Set<OddsetClosingFetchEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -57,5 +60,19 @@ public class PoolSpelDbContext(DbContextOptions<PoolSpelDbContext> options) : Db
             // Historiken går inte att hämta igen, så den försvinner inte av misstag med omgången
             e.HasOne(s => s.Round).WithMany().HasForeignKey(s => s.RoundId).OnDelete(DeleteBehavior.Restrict);
         });
+        // Speldagboken
+        modelBuilder.Entity<OddsetBetEntity>(e =>
+        {
+            e.ToTable("oddset_bets");
+            e.HasIndex(b => b.ClientKey).IsUnique();
+            e.Property(b => b.StakePerRow).HasPrecision(12, 2);
+            e.HasMany(b => b.Legs).WithOne(l => l.Bet).HasForeignKey(l => l.BetId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<OddsetBetLegEntity>(e =>
+        {
+            e.ToTable("oddset_bet_legs");
+            e.Property(l => l.Odds).HasPrecision(10, 3);
+        });
+        modelBuilder.Entity<OddsetClosingFetchEntity>().ToTable("oddset_closing_fetches");
     }
 }

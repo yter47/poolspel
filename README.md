@@ -117,6 +117,19 @@ När backend är igång sköter ett bakgrundsjobb två saker.
 Det blir ungefär 30–35 anrop i veckan till Svenska Spel om datorn alltid är på. Stäng av med
 `"Automation": { "Enabled": false }` i appsettings.
 
+### Speldagboken
+
+Tryck på **Jag har lagt kupongen** under en kupong, så sparas den under Oddset → Speldagbok. Välj spelbolag och ändra
+oddsen till dem du faktiskt fick: stängningsvärdet räknas på dem. Resultat fylls i för hand.
+
+Stängningsvärdet är oddset du tog delat med börsens rättvisa odds strax före avspark, minus 1. Priset hämtas
+automatiskt cirka 7 minuter före avspark, om backend är igång, och bara för ligor med öppna sparade spel (2 krediter
+per liga och avsparkstid). Ett pris som är äldre än 15 minuter före avspark räknas aldrig som stängningspris.
+Källan har pris på 1X2, dubbelchans, pengarna tillbaka och över/under på matchens huvudlinje, inget annat.
+
+Budgeten styrs i `appsettings.json` under `OddsApi`: `ClosingMonthlyMax` (högst så många krediter per månad)
+och `ClosingReserve` (så många lämnas alltid till egna sökningar).
+
 ### Testa modellen mot historiska odds
 
 ```bash
