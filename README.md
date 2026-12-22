@@ -103,6 +103,18 @@ Lägg nyckeln i `backend/PoolSpel.Api/appsettings.Development.json` (committas a
 
 Utan nyckel fungerar appen som vanligt, men hittar i stort sett inga plusspel.
 
+### Odds-historik och automatisk rättning
+
+När backend är igång sköter ett bakgrundsjobb två saker. Har datorn varit av kommer det ikapp vid nästa start.
+
+- **Odds-historik:** öppna omgångar sparas i tabellen `round_snapshots` när de först syns och sedan 24 h, 3 h,
+  45 min och 10 min före spelstopp. `MinutesBeforeClose` visar när bilden verkligen togs, och inget sparas efter spelstopp.
+- **Rättning:** resultat och utdelning hämtas från 8 timmar efter spelstopp, allt glesare i två veckor.
+  Omgångar äldre än 60 dagar hämtas bara med knappen.
+
+Det blir ungefär 25–30 anrop i veckan till Svenska Spel om datorn alltid är på. Stäng av med
+`"Automation": { "Enabled": false }` i appsettings.
+
 ### Testa modellen mot historiska odds
 
 ```bash

@@ -71,8 +71,14 @@ namespace PoolSpel.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("LastSettlementAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("RoundDate")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("SettlementAttempts")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -84,6 +90,40 @@ namespace PoolSpel.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("rounds", (string)null);
+                });
+
+            modelBuilder.Entity("PoolSpel.Api.Data.Entities.RoundSnapshotEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CloseTime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DrawJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime>("FetchedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("MinutesBeforeClose")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RoundId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoundId");
+
+                    b.ToTable("round_snapshots", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_round_snapshots_before_close", "\"FetchedAt\" < \"CloseTime\"");
+                        });
                 });
 
             modelBuilder.Entity("PoolSpel.Api.Data.Entities.SystemEntity", b =>
@@ -168,6 +208,17 @@ namespace PoolSpel.Api.Data.Migrations
                         .WithOne("Outcome")
                         .HasForeignKey("PoolSpel.Api.Data.Entities.OutcomeEntity", "RoundId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Round");
+                });
+
+            modelBuilder.Entity("PoolSpel.Api.Data.Entities.RoundSnapshotEntity", b =>
+                {
+                    b.HasOne("PoolSpel.Api.Data.Entities.RoundEntity", "Round")
+                        .WithMany()
+                        .HasForeignKey("RoundId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Round");

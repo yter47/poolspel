@@ -87,6 +87,12 @@ builder.Services.AddScoped<IOutcomeService, OutcomeService>();
 builder.Services.AddScoped<IOddsetService, OddsetService>();
 builder.Services.AddScoped<NewsCheckService>();
 
+// Bakgrundsjobb: sparar odds före spelstopp och rättar avgjorda omgångar (Automation:Enabled)
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<RoundSnapshotService>();
+builder.Services.AddScoped<RoundSettlementService>();
+builder.Services.AddHostedService<AutomationService>();
+
 // Komprimera API-svar och den byggda frontenden (viktigt på mobilnät)
 builder.Services.AddResponseCompression(options =>
 {

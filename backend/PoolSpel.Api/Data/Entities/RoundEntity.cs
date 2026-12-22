@@ -9,6 +9,10 @@ public class RoundEntity
     public string Status { get; set; } = "open";    // open | closed
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    // Automatisk rättning
+    public int SettlementAttempts { get; set; }
+    public DateTime? LastSettlementAttemptAt { get; set; }
+
     public List<SystemEntity> Systems { get; set; } = [];
     public OutcomeEntity? Outcome { get; set; }
 }

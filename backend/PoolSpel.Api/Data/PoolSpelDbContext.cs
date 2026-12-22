@@ -9,6 +9,7 @@ public class PoolSpelDbContext(DbContextOptions<PoolSpelDbContext> options) : Db
     public DbSet<SystemEntity> Systems => Set<SystemEntity>();
     public DbSet<OutcomeEntity> Outcomes => Set<OutcomeEntity>();
     public DbSet<SystemResultEntity> SystemResults => Set<SystemResultEntity>();
+    public DbSet<RoundSnapshotEntity> RoundSnapshots => Set<RoundSnapshotEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -45,6 +46,16 @@ public class PoolSpelDbContext(DbContextOptions<PoolSpelDbContext> options) : Db
             e.ToTable("system_results");
             e.HasKey(r => r.Id);
             e.Property(r => r.RowResultsJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<RoundSnapshotEntity>(e =>
+        {
+            e.ToTable("round_snapshots", t =>
+                t.HasCheckConstraint("CK_round_snapshots_before_close", "\"FetchedAt\" < \"CloseTime\""));
+            e.HasKey(s => s.Id);
+            e.Property(s => s.DrawJson).HasColumnType("jsonb");
+            // Historiken går inte att hämta igen, så den försvinner inte av misstag med omgången
+            e.HasOne(s => s.Round).WithMany().HasForeignKey(s => s.RoundId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }
