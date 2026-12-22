@@ -34,7 +34,19 @@ public class RoundService(PoolSpelDbContext db, ILogger<RoundService> logger) : 
         };
 
         db.Rounds.Add(round);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            // Bakgrundsjobbet eller en annan flik kan ha hunnit före med samma omgång
+            db.Entry(round).State = EntityState.Detached;
+            var saved = await db.Rounds
+                .FirstOrDefaultAsync(r => r.DrawNumber == request.DrawNumber && r.GameType == request.GameType);
+            if (saved is null) throw;
+            return ToDto(saved);
+        }
         logger.LogInformation("Sparade ny omgång {DrawNumber} ({GameType})", request.DrawNumber, request.GameType);
         return ToDto(round);
     }

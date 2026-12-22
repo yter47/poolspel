@@ -15,6 +15,10 @@ public class OutcomeService(
 {
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
+    // Knappen, manuella tecken och bakgrundsjobbet kan gälla samma omgång samtidigt. Läsning och
+    // sparning av resultatet sker därför en i taget, så att ingen skriver över den andres tecken.
+    private static readonly SemaphoreSlim SaveLock = new(1, 1);
+
     public async Task<OutcomeDto> FetchAndStoreOutcomeAsync(int roundId)
     {
         var round = await db.Rounds.FindAsync(roundId)
@@ -48,6 +52,21 @@ public class OutcomeService(
             throw new InvalidOperationException(
                 $"Omgång {round.DrawNumber} hittades inte i Svenska Spels API. " +
                 "Resultatet kanske inte är tillgängligt ännu, eller omgången är för gammal.");
+
+        await SaveLock.WaitAsync();
+        try
+        {
+            return await StoreOutcomeAsync(round, correctSigns, prizes);
+        }
+        finally
+        {
+            SaveLock.Release();
+        }
+    }
+
+    private async Task<OutcomeDto> StoreOutcomeAsync(RoundEntity round, List<string> correctSigns, List<PrizeDivisionDto> prizes)
+    {
+        var roundId = round.Id;
 
         // Remove existing outcome if re-fetching
         var existingOutcome = await db.Outcomes.FirstOrDefaultAsync(o => o.RoundId == roundId);
@@ -97,6 +116,19 @@ public class OutcomeService(
         if (sign is not ("1" or "X" or "2"))
             throw new ArgumentException($"Ogiltigt tecken '{sign}'. Tillåtna värden: 1, X, 2.");
 
+        await SaveLock.WaitAsync();
+        try
+        {
+            return await StoreEventOutcomeAsync(roundId, eventNumber, sign);
+        }
+        finally
+        {
+            SaveLock.Release();
+        }
+    }
+
+    private async Task<OutcomeDto> StoreEventOutcomeAsync(int roundId, int eventNumber, string sign)
+    {
         var outcome = await db.Outcomes.FirstOrDefaultAsync(o => o.RoundId == roundId)
             ?? throw new InvalidOperationException($"Ingen sparad outcome för omgång {roundId}. Hämta resultatet först.");
 
