@@ -9,6 +9,7 @@
         Sedan väljer du om det blir singlar, dubblar, tripplar eller allt i en kombination.
       </p>
     </div>
+    <app-oddset-nav active="build" />
   </section>
 
   <!-- Värdesökning över ligor och period -->
@@ -529,6 +530,8 @@
                 }
               </div>
             }
+
+            <app-oddset-save [legs]="couponLegs" [sizes]="validSizes" [rows]="s.rows.length" [stake]="validStake" />
           }
         }
 

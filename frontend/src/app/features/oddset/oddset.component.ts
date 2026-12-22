@@ -13,6 +13,9 @@ import {
   CouponLeg, NewsVerdict, OddsetEvent, OddsetLeague, OddsetMatchAnalysis, OddsetSelection, SelectionKind,
 } from '../../core/models/oddset.model';
 
+import { OddsetNavComponent } from './oddset-nav.component';
+import { OddsetSaveComponent } from './oddset-save.component';
+
 /** Antal ligor som visas innan "Fler ligor". */
 const TopLeagues = 12;
 const ALTERNATIVES_PER_GROUP = 6;
@@ -41,7 +44,10 @@ export interface ValueBet {
 @Component({
   selector: 'app-oddset',
   standalone: true,
-  imports: [DatePipe, FormsModule, MatProgressSpinnerModule, MatSnackBarModule, MatIconModule, MatTooltipModule],
+  imports: [
+    DatePipe, FormsModule, MatProgressSpinnerModule, MatSnackBarModule, MatIconModule, MatTooltipModule,
+    OddsetNavComponent, OddsetSaveComponent,
+  ],
   templateUrl: './oddset.component.html',
 })
 export class OddsetComponent implements OnInit {
@@ -255,6 +261,11 @@ export class OddsetComponent implements OnInit {
     const n = this.couponLegs.length;
     const sizes = [...this.state.sizes].filter(k => k <= n);
     return summarize(this.couponLegs, sizes, this.validStake);
+  }
+
+  /** Valda spelformer som passar antalet spel. */
+  get validSizes(): number[] {
+    return [...this.state.sizes].filter(k => k <= this.couponLegs.length).sort((a, b) => a - b);
   }
 
   get validStake(): number {

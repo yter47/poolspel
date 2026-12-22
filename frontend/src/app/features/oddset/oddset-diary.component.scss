@@ -1,0 +1,75 @@
+.panel-sub { margin-bottom: 12px; }
+.list-title { margin-bottom: 14px; }
+.more { margin-top: 12px; }
+.btn { min-height: 44px; align-self: flex-start; }
+.chip-btn { min-height: 44px; }
+.chip-btn:disabled { opacity: 0.6; }
+
+.left-out {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: 0.85rem;
+}
+
+.d-head,
+.d-leg-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+
+  > :first-child { min-width: 0; overflow-wrap: anywhere; }
+  small { display: block; color: var(--text-2); font-size: 0.8rem; }
+}
+
+.d-money {
+  flex-shrink: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+
+  strong { font-size: 1.05rem; }
+}
+
+.d-leg {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.d-match { display: block; color: var(--text-2); font-size: 0.85rem; }
+.d-label { display: block; font-weight: 700; }
+.d-odds { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.d-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+
+  a { color: var(--accent); }
+}
+
+.d-actions,
+.d-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.d-confirm p { flex-basis: 100%; margin: 0; font-size: 0.9rem; }
+.danger { color: var(--danger); }
+.d-error { margin: 0 0 8px; color: var(--danger); font-size: 0.85rem; }
+
+.d-edit {
+  fieldset { margin: 0 0 12px; padding: 12px 0 0; border: 0; border-top: 1px solid var(--border); min-width: 0; }
+  legend { float: left; width: 100%; padding: 0; font-weight: 700; }
+  label { clear: both; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 0.9rem; }
+  label span { min-width: 0; overflow-wrap: anywhere; }
+  label small { display: block; color: var(--text-2); }
+  .field { width: 100px; flex-shrink: 0; text-align: right; }
+  .chips { padding-top: 6px; }
+}

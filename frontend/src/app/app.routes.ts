@@ -32,6 +32,11 @@ export const routes: Routes = [
       import('./features/oddset/oddset.component').then(m => m.OddsetComponent),
   },
   {
+    path: 'oddset/dagbok',
+    loadComponent: () =>
+      import('./features/oddset/oddset-diary.component').then(m => m.OddsetDiaryComponent),
+  },
+  {
     path: '**',
     redirectTo: 'draws',
   },

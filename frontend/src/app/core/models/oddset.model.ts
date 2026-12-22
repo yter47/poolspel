@@ -65,6 +65,12 @@ export interface OddsetSelection {
   ev: number;
   /** Skarp marknad (Betfair-börsen/Pinnacle) utan marginal, när den finns. Då är probability samma. */
   sharpProbability?: number | null;
+  /** Utfallet hos den skarpa källan (null = källan har inte marknaden), sparas i dagboken. */
+  sharpKey?: string | null;
+  /** Odds där spelet varken går plus eller minus enligt källan, med källa och tid. */
+  sharpFairOdds?: number | null;
+  sharpSource?: string | null;
+  sharpUpdated?: string | null;
 }
 
 export interface OddsetPick {
@@ -95,6 +101,9 @@ export interface OddsetMatchAnalysis {
   sharpUpdated?: string | null;
   /** Varför skarpa odds saknas för matchen. */
   sharpNote?: string | null;
+  leaguePath?: string | null;
+  englishHome?: string | null;
+  englishAway?: string | null;
 }
 
 /** Ett valt spel på kupongen. */

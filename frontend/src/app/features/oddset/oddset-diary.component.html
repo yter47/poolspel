@@ -1,0 +1,250 @@
+<div class="stack">
+
+  <section class="page-head">
+    <div>
+      <p class="eyebrow">Oddset</p>
+      <h1>Dagbok</h1>
+      <p class="lead">Kuponger du har lagt, vad de gav och om oddsen du tog var bra.</p>
+    </div>
+    <app-oddset-nav active="diary" />
+  </section>
+
+  @if (loading && !diary) {
+    <div class="loading"><mat-spinner diameter="40" /><span>Hämtar dagboken…</span></div>
+  }
+  @if (failed) {
+    <div class="banner" role="alert">
+      <mat-icon aria-hidden="true">error_outline</mat-icon>
+      <span>Dagboken kunde inte hämtas.{{ diary ? ' Det du ser kan vara gammalt.' : '' }}</span>
+      <button type="button" class="btn btn-ghost btn-sm push-right" (click)="load()">Försök igen</button>
+    </div>
+  }
+
+  @if (diary; as d) {
+    @if (d.bets.length === 0) {
+      <section class="panel empty">
+        <div class="empty-icon"><mat-icon aria-hidden="true">book</mat-icon></div>
+        <h3>Inga kuponger sparade</h3>
+        <p>När du har lagt en kupong hos Svenska Spel trycker du på <strong>Jag har lagt kupongen</strong> under kupongen.</p>
+      </section>
+    } @else {
+      <section class="panel" aria-labelledby="money-title">
+        <h2 class="panel-title" id="money-title">Resultat</h2>
+        @if (d.summary.settledBets > 0) {
+          <p class="panel-sub">{{ d.summary.settledBets }} {{ d.summary.settledBets === 1 ? 'avgjord kupong' : 'avgjorda kuponger' }}</p>
+          <div class="kpis">
+            <div class="kpi">
+              <span class="kpi-label">Netto</span>
+              <span class="kpi-value" [class]="sign(d.summary.net)">{{ signedKr(d.summary.net) }}</span>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Insats</span>
+              <span class="kpi-value">{{ kr(d.summary.stake) }}</span>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Utbetalt</span>
+              <span class="kpi-value">{{ kr(d.summary.payout) }}</span>
+            </div>
+          </div>
+        } @else {
+          <p class="facit-note">Ingen kupong är avgjord ännu, så det finns inget netto att visa.</p>
+        }
+        @if (d.summary.openBets > 0) {
+          <p class="facit-note">
+            {{ d.summary.openBets }} {{ d.summary.openBets === 1 ? 'öppen kupong' : 'öppna kuponger' }}
+            med insats {{ kr(d.summary.openStake) }} räknas inte med.
+          </p>
+        }
+      </section>
+
+      @if (d.summary.closingLine; as c) {
+        <section class="panel" aria-labelledby="clv-title">
+          <h2 class="panel-title" id="clv-title">Stängningsvärde</h2>
+          <p class="panel-sub">
+            Jämför oddset du tog med Betfair-börsens eller Pinnacles rättvisa pris (utan marginal) strax före avspark.
+            Plus betyder att du fick ett bättre odds än marknaden landade på.
+          </p>
+          <div class="kpis">
+            <div class="kpi">
+              <span class="kpi-label">Snitt per spel</span>
+              <span class="kpi-value" [class]="sign(c.average)">{{ c.average === null ? 'Okänt' : signedPct(c.average) }}</span>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Underlag</span>
+              <span class="kpi-value">{{ c.count }} spel</span>
+              @if (c.count > 0) { <span class="kpi-sub">i {{ c.matches }} {{ c.matches === 1 ? 'match' : 'matcher' }}, {{ c.beat }} på plus</span> }
+            </div>
+          </div>
+          @if (c.count > 0) {
+            <p class="facit-note">{{ sampleNote(c.count) }}</p>
+          } @else {
+            <p class="facit-note">Inget spel har ett stängningspris ännu.</p>
+          }
+          @if (c.pending + c.early + c.missed + c.notCovered > 0) {
+            <ul class="left-out">
+              @if (c.pending > 0) { <li>{{ c.pending }} spel väntar på avspark</li> }
+              @if (c.early > 0) { <li>{{ c.early }} spel har bara ett pris som är äldre än 15 minuter före avspark, och räknas inte</li> }
+              @if (c.missed > 0) { <li>{{ c.missed }} spel fick inget pris före avspark</li> }
+              @if (c.notCovered > 0) { <li>{{ c.notCovered }} spel täcks inte av börsoddsen</li> }
+            </ul>
+          }
+          <p class="hint">
+            @if (d.budget.configured) {
+              Priserna hämtas automatiskt när datorn är på. Det har kostat {{ d.budget.creditsThisMonth }} av högst
+              {{ d.budget.monthlyMax }} krediter den här månaden, och de sista {{ d.budget.reserve }} sparas till dina sökningar.
+            } @else {
+              Priserna kan inte hämtas, eftersom nyckel till odds-API:t saknas.
+            }
+          </p>
+        </section>
+      }
+
+      @if (open.length > 0) {
+        <section class="panel" aria-labelledby="open-title">
+          <h2 class="panel-title list-title" id="open-title">Öppna kuponger</h2>
+          <div class="bet-list">
+            @for (b of open; track b.id) { <ng-container [ngTemplateOutlet]="bet" [ngTemplateOutletContext]="{ $implicit: b }" /> }
+          </div>
+        </section>
+      }
+      @if (settled.length > 0) {
+        <section class="panel" aria-labelledby="settled-title">
+          <h2 class="panel-title list-title" id="settled-title">Avgjorda kuponger</h2>
+          <div class="bet-list">
+            @for (b of settled.slice(0, settledShown); track b.id) { <ng-container [ngTemplateOutlet]="bet" [ngTemplateOutletContext]="{ $implicit: b }" /> }
+          </div>
+          @if (settled.length > settledShown) {
+            <button type="button" class="btn btn-ghost btn-sm more" (click)="settledShown = settledShown + 20">
+              Visa fler ({{ settled.length - settledShown }} till)
+            </button>
+          }
+        </section>
+      }
+    }
+  }
+</div>
+
+<ng-template #bet let-b>
+  <article class="bet-card" [attr.aria-label]="'Kupong lagd ' + (b.placedAt | date:'d MMMM HH:mm':'':'sv')" [attr.aria-busy]="busyId === b.id">
+    <div class="d-head">
+      <div>
+        <strong>{{ b.placedAt | date:'EEE d MMM HH:mm':'':'sv' }}</strong>
+        <small>{{ b.legs.length }} spel, {{ sizesText(b) }}</small>
+        <small>{{ b.rows }} {{ b.rows === 1 ? 'rad' : 'rader' }} × {{ kr(b.stakePerRow) }}</small>
+      </div>
+      <div class="d-money">
+        @if (b.settled) {
+          <strong [class]="sign(b.net)">{{ signedKr(b.net) }}</strong>
+          <small>Insats {{ kr(b.totalStake) }}</small>
+          <small>Utbetalt {{ kr(b.payout) }}</small>
+        } @else {
+          <strong>Öppen</strong>
+          <small>Insats {{ kr(b.totalStake) }}</small>
+          @if (b.payoutSoFar > 0) { <small>Klart hittills {{ kr(b.payoutSoFar) }}</small> }
+        }
+      </div>
+    </div>
+
+    @if (b.settled) {
+      <button type="button" class="btn btn-ghost btn-sm" (click)="toggle(b)" [attr.aria-expanded]="isOpen(b)">
+        <mat-icon aria-hidden="true">{{ isOpen(b) ? 'expand_less' : 'expand_more' }}</mat-icon>{{ isOpen(b) ? 'Dölj spelen' : 'Visa spelen' }}
+      </button>
+    }
+
+    @if (isOpen(b)) {
+      @if (editing?.id === b.id) {
+        <ng-container [ngTemplateOutlet]="edit" [ngTemplateOutletContext]="{ $implicit: b, e: editing }" />
+      } @else {
+        @for (l of b.legs; track l.id) {
+          <div class="d-leg">
+            <div class="d-leg-head">
+              <div>
+                <span class="d-match">{{ l.homeTeam }} – {{ l.awayTeam }}</span>
+                <span class="d-label">{{ l.label }}</span>
+                <small>{{ l.market }} · {{ l.league }} · {{ l.start | date:'EEE d MMM HH:mm':'':'sv' }}</small>
+              </div>
+              <span class="d-odds">{{ odds(l.odds) }}</span>
+            </div>
+            <div class="tags">
+              <span class="tag" [class.good]="l.result === 'won'" [class.bad]="l.result === 'lost'">{{ resultLabel(l) }}</span>
+              <span class="tag">Chans {{ pct(l.probability) }}</span>
+              @if (l.clv !== null) { <span class="tag" [class.good]="sign(l.clv) === 'pos'" [class.bad]="sign(l.clv) === 'neg'">Stängningsvärde {{ signedPct(l.clv) }}</span> }
+              @if (l.newsVerdict) { <span class="tag" [class]="newsTag(l).cls"><mat-icon aria-hidden="true">{{ newsTag(l).icon }}</mat-icon>{{ newsTag(l).text }}</span> }
+            </div>
+            <p class="d-note">
+              @if (l.sharpFairOdds !== null) {
+                Rättvist odds när du sparade: {{ odds(l.sharpFairOdds) }} ({{ l.sharpSource }}, {{ l.sharpAt | date:'d MMM HH:mm':'':'sv' }}).
+              } @else {
+                Rättvist odds när du sparade: okänt.
+              }
+              {{ closingText(l) }}
+            </p>
+            @if (l.newsReason) {
+              <p class="d-note">{{ l.newsReason }}
+                @if (isLink(l.newsSource)) { <a [href]="l.newsSource" target="_blank" rel="noopener noreferrer">Källa</a> }
+              </p>
+            }
+            @if (showResults(b, l)) {
+              <div class="chips" role="group" [attr.aria-label]="'Resultat för ' + l.label">
+                @for (o of resultOptions(l); track o.value) {
+                  <button type="button" class="chip-btn" [class.active]="l.result === o.value" [attr.aria-pressed]="l.result === o.value"
+                          [disabled]="busyId !== null" (click)="setResult(b, l, o.value)">{{ o.label }}</button>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        @if (deletingId === b.id) {
+          <div class="d-confirm" role="group" aria-label="Bekräfta borttagning">
+            <p>Ta bort kupongen? Den försvinner ur dagboken och summorna, och går inte att få tillbaka.</p>
+            <button type="button" class="btn btn-ghost btn-sm danger" [disabled]="busyId !== null" (click)="delete(b)">Ta bort</button>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="deletingId = null">Behåll</button>
+          </div>
+        } @else {
+          <div class="d-actions">
+            <button type="button" class="btn btn-ghost btn-sm" [attr.aria-pressed]="correcting.has(b.id)" (click)="toggleCorrecting(b)">
+              {{ correcting.has(b.id) ? 'Klar' : b.settled ? 'Rätta om' : 'Rätta' }}
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="startEdit(b)">Ändra</button>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="askDelete(b)">Ta bort</button>
+          </div>
+        }
+      }
+    }
+  </article>
+</ng-template>
+
+<ng-template #edit let-b let-e="e">
+  <form class="d-edit" (ngSubmit)="e.confirm ? saveEdit(b, e) : askSave(b, e)">
+    <fieldset [disabled]="e.confirm !== null">
+      <legend>Ändra kupongen</legend>
+      @for (l of b.legs; track l.id) {
+        <label><span>{{ l.label }}<small>{{ l.homeTeam }} – {{ l.awayTeam }}</small></span>
+          <input class="field" inputmode="decimal" autocomplete="off" [name]="'odds' + l.id" [(ngModel)]="e.odds[l.id]"
+                 [attr.aria-label]="'Odds för ' + l.label" /></label>
+      }
+      <label><span>Insats per rad (kr)</span>
+        <input class="field" inputmode="decimal" autocomplete="off" name="stake" [(ngModel)]="e.stake" /></label>
+      <div class="chips" role="group" aria-label="Spelformer">
+        @for (k of sizeOptions(b); track k) {
+          <button type="button" class="chip-btn" [class.active]="e.sizes.has(k)" [attr.aria-pressed]="e.sizes.has(k)"
+                  (click)="toggleSize(e, k)">{{ sizeLabel(k) }}</button>
+        }
+      </div>
+    </fieldset>
+    @if (e.error) { <p class="d-error" role="alert">{{ e.error }}</p> }
+    @if (e.confirm) {
+      <div class="d-confirm" role="group" aria-label="Bekräfta ändring">
+        <p>Spara ändringarna? Utbetalning, netto och stängningsvärde räknas om.</p>
+        <button type="submit" class="btn btn-primary btn-sm" [disabled]="busyId !== null">Spara</button>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="e.confirm = null">Tillbaka</button>
+      </div>
+    } @else {
+      <div class="d-actions">
+        <button type="submit" class="btn btn-primary btn-sm">Spara ändringar</button>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="editing = null">Avbryt</button>
+      </div>
+    }
+  </form>
+</ng-template>
