@@ -49,6 +49,13 @@ export interface OddsetEvent {
 /** result = 1X2/dubbelchans, goals = målmarknader, dnb = pengarna tillbaka vid oavgjort, player = målskytt. */
 export type SelectionKind = 'result' | 'goals' | 'dnb' | 'player' | 'corners' | 'cards' | 'shots';
 
+/** Odds och värde hos ett bolag (nycklar i core/services/bookmaker.ts). */
+export interface BookmakerPrice {
+  bookmaker: string;
+  odds: number;
+  ev: number;
+}
+
 export interface OddsetSelection {
   id: string;
   market: string;
@@ -71,6 +78,8 @@ export interface OddsetSelection {
   sharpFairOdds?: number | null;
   sharpSource?: string | null;
   sharpUpdated?: string | null;
+  /** Alla bolag som har spelet, Oddset inräknat. */
+  prices?: BookmakerPrice[] | null;
 }
 
 export interface OddsetPick {
@@ -104,6 +113,8 @@ export interface OddsetMatchAnalysis {
   leaguePath?: string | null;
   englishHome?: string | null;
   englishAway?: string | null;
+  /** Bolag vars odds inte gick att hämta för matchen. */
+  missingBookmakers?: string[] | null;
 }
 
 /** Ett valt spel på kupongen. */
@@ -114,4 +125,6 @@ export interface CouponLeg {
   probability: number;
   ev: number;
   fromClaude: boolean;
+  /** Valt bolag har inte spelet. Odds och värde gäller då inte. */
+  missing?: boolean;
 }

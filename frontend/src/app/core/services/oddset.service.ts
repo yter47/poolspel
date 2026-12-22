@@ -6,6 +6,9 @@ import {
   OddsetSelection,
 } from '../models/oddset.model';
 import { ClaudeStatus } from './analysis.service';
+import { BOOKMAKERS, BookmakerChoice, analysisAt, priced } from './bookmaker';
+
+const BOOKMAKER_KEY = 'poolspel.bookmaker';
 
 export const MAX_ODDSET_EVENTS = 8;
 
@@ -63,6 +66,45 @@ export class OddsetService {
   analyzedBetTypes = '';
   stake = 10;
 
+  private chosenBookmaker: BookmakerChoice = this.storedBookmaker();
+  private views = new WeakMap<OddsetMatchAnalysis, OddsetMatchAnalysis>();
+
+  /** Bolaget vars odds visas och räknas med. "best" = högst odds per spel. */
+  get bookmaker(): BookmakerChoice {
+    return this.chosenBookmaker;
+  }
+
+  set bookmaker(value: BookmakerChoice) {
+    this.chosenBookmaker = value;
+    this.views = new WeakMap();
+    try { localStorage.setItem(BOOKMAKER_KEY, value); } catch { /* valet gäller ändå till appen stängs */ }
+  }
+
+  private storedBookmaker(): BookmakerChoice {
+    try {
+      const v = localStorage.getItem(BOOKMAKER_KEY);
+      return v && BOOKMAKERS.some(b => b.key === v) ? v : 'best';
+    } catch {
+      return 'best';
+    }
+  }
+
+  /** Analysen med valt bolags odds och värde. */
+  view(a: OddsetMatchAnalysis): OddsetMatchAnalysis {
+    let v = this.views.get(a);
+    if (!v) this.views.set(a, (v = analysisAt(a, this.chosenBookmaker)));
+    return v;
+  }
+
+  /** Kupongens spel med ett visst bolags odds. */
+  legAt(leg: CouponLeg, choice: BookmakerChoice): CouponLeg {
+    const s = priced(leg.selection, choice);
+    if (!s) return { ...leg, missing: true };
+    // Claudes egen chans räknas om med bolagets odds. Vid "pengarna tillbaka" används alltid vår bedömning.
+    const ev = leg.fromClaude && s.kind !== 'dnb' ? leg.probability * s.odds - 1 : s.ev;
+    return { ...leg, selection: s, ev, missing: false };
+  }
+
   getLeagues(): Observable<OddsetLeague[]> {
     if (this.leaguesCache) return of(this.leaguesCache);
     return this.http.get<OddsetLeague[]>('/api/oddset/leagues').pipe(tap(l => (this.leaguesCache = l)));
@@ -80,7 +122,7 @@ export class OddsetService {
   analyze(eventIds: number[], useClaude = true): Observable<{ analyses: OddsetMatchAnalysis[]; claudeStatus: ClaudeStatus }> {
     const betTypes = [...this.betTypes];
     return this.http
-      .post<OddsetMatchAnalysis[]>('/api/oddset/analyze', { eventIds, includeStats: true, betTypes, useClaude },
+      .post<OddsetMatchAnalysis[]>('/api/oddset/analyze', { eventIds, includeStats: true, betTypes, useClaude, bookmaker: this.bookmaker },
         { observe: 'response' })
       .pipe(map(res => {
         const left = res.headers.get('X-Sharp-Remaining');

@@ -40,8 +40,12 @@ public record OddsetEvent(
     decimal? OddsDraw,
     decimal? OddsAway);
 
+/// <summary>Odds och värde för ett spel hos ett bolag ("oddset", "betmgm", "leovegas", "unibet", "expekt").</summary>
+public record BookmakerPrice(string Bookmaker, decimal Odds, double Ev);
+
 /// <summary>
 /// Ett spelbart utfall med odds och sannolikheter.
+/// Odds och Ev gäller Oddset; Prices har alla bolag som erbjuder spelet, Oddset inräknat.
 ///
 ///   MarketProbability – Oddsets egen bedömning utan marginal
 ///   ModelProbability  – Dixon-Coles på statistik (null om statistik saknas)
@@ -67,7 +71,8 @@ public record OddsetSelection(
     string? SharpKey = null,         // utfallet hos den skarpa källan (se SharpSelection), null = saknas där
     double? SharpFairOdds = null,    // odds där spelet varken går plus eller minus enligt källan
     string? SharpSource = null,
-    DateTime? SharpUpdated = null);
+    DateTime? SharpUpdated = null,
+    List<BookmakerPrice>? Prices = null);
 
 public record OddsetPick(
     OddsetSelection Selection,
@@ -96,4 +101,5 @@ public record OddsetMatchAnalysis(
     string? SharpNote = null,        // varför skarpa odds saknas
     string? LeaguePath = null,       // Kambis sökväg, t.ex. england/premier_league
     string? EnglishHome = null,
-    string? EnglishAway = null);
+    string? EnglishAway = null,
+    List<string>? MissingBookmakers = null); // bolag vars odds inte gick att hämta för matchen

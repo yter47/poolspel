@@ -1,23 +1,10 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { BOOKMAKERS } from '../../core/services/bookmaker';
 
-const KNOWN: Record<string, string> = {
-  betmgm: 'BetMGM', oddset: 'Oddset', leovegas: 'LeoVegas', unibet: 'Unibet', expekt: 'Expekt',
-};
-const STORAGE_KEY = 'poolspel.diary.bookmaker';
-
-/** Visningsnamn för ett bolag. Egna namn visas som de skrevs. */
-export function bookmakerName(key: string): string {
-  return KNOWN[key] ?? key;
-}
-
-/** Bolaget som senast sparades i speldagboken på den här enheten. */
-export function lastBookmaker(): string {
-  try { return localStorage.getItem(STORAGE_KEY) || 'betmgm'; } catch { return 'betmgm'; }
-}
-
-export function rememberBookmaker(value: string): void {
-  try { localStorage.setItem(STORAGE_KEY, value); } catch { /* förifylls bara inte nästa gång */ }
+/** Nyckel för ett känt bolag även om namnet skrevs för hand ("BetMGM"), annars null. */
+export function knownBookmaker(value: string): string | null {
+  return BOOKMAKERS.find(b => b.key === value.trim().toLowerCase())?.key ?? null;
 }
 
 /** Val av spelbolag: de fem kända eller ett eget namn. */
@@ -28,7 +15,7 @@ export function rememberBookmaker(value: string): void {
   template: `
     <label><span>Spelbolag</span>
       <select class="field" [ngModelOptions]="{ standalone: true }" [ngModel]="other ? '' : value" (ngModelChange)="pick($event)">
-        @for (k of keys; track k) { <option [value]="k">{{ name(k) }}</option> }
+        @for (b of bookmakers; track b.key) { <option [value]="b.key">{{ b.label }}</option> }
         <option value="">Annat…</option>
       </select>
     </label>
@@ -49,12 +36,11 @@ export class BookmakerFieldComponent {
   @Input() value = '';
   @Output() valueChange = new EventEmitter<string>();
 
-  readonly keys = Object.keys(KNOWN);
-  readonly name = bookmakerName;
+  readonly bookmakers = BOOKMAKERS;
   private custom = false;
 
   get other(): boolean {
-    return this.custom || !(this.value in KNOWN);
+    return this.custom || !BOOKMAKERS.some(b => b.key === this.value);
   }
 
   pick(key: string): void {

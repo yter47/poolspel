@@ -129,7 +129,7 @@
     <div class="d-head">
       <div>
         <strong>{{ b.placedAt | date:'EEE d MMM HH:mm':'':'sv' }}</strong>
-        <small>{{ bookmakerName(b.bookmaker) }}</small>
+        <small>{{ bookmakerLabel(b.bookmaker) }}</small>
         <small>{{ b.legs.length }} spel, {{ sizesText(b) }}</small>
         <small>{{ b.rows }} {{ b.rows === 1 ? 'rad' : 'rader' }} × {{ kr(b.stakePerRow) }}</small>
       </div>

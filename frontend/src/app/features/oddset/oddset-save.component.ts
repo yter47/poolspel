@@ -4,7 +4,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import { CouponLeg } from '../../core/models/oddset.model';
 import { LegToSave, OddsetDiaryService, newClientKey, parseDecimal } from '../../core/services/oddset-diary.service';
-import { BookmakerFieldComponent, lastBookmaker, rememberBookmaker } from './bookmaker-field.component';
+import { BookmakerFieldComponent, knownBookmaker } from './bookmaker-field.component';
 import { OddsetService } from '../../core/services/oddset.service';
 
 /** Sparar kupongen i dagboken så som den faktiskt lades. */
@@ -25,8 +25,8 @@ import { OddsetService } from '../../core/services/oddset.service';
     } @else {
       <form class="save-form" (ngSubmit)="save()">
         <h3>Spara i speldagboken</h3>
-        <app-bookmaker-field [(value)]="bookmaker" />
-        <p class="hint">Ändra oddsen till dem du faktiskt fick. Bolagen har ofta olika odds.</p>
+        <app-bookmaker-field [value]="bookmaker" (valueChange)="picked = $event" />
+        <p class="hint">Ändra oddsen till dem du faktiskt fick. Ett tomt fält betyder att appen inte har bolagets odds.</p>
         @for (l of legs; track l.eventId) {
           <label class="save-leg">
             <span>{{ l.selection.label }}<small>{{ l.match }} · {{ l.selection.market }}</small></span>
@@ -69,8 +69,11 @@ export class OddsetSaveComponent {
   @Input({ required: true }) sizes: number[] = [];
   @Input({ required: true }) rows = 0;
   @Input({ required: true }) stake = 0;
+  /** Bolaget som kupongen räknas hos. Förifylls i formuläret. */
+  @Input({ required: true }) couponBookmaker = '';
 
-  bookmaker = lastBookmaker();
+  /** Bolaget som användaren har valt i formuläret. */
+  picked: string | null = null;
   open = false;
   saving = false;
   error: string | null = null;
@@ -80,7 +83,11 @@ export class OddsetSaveComponent {
 
   /** Kupongens innehåll. Ändras något går den att spara igen. */
   private get signature(): string {
-    return JSON.stringify([this.legs.map(l => this.key(l)), this.sizes, this.stake]);
+    return JSON.stringify([this.legs.map(l => this.key(l)), this.sizes, this.stake, this.couponBookmaker]);
+  }
+
+  get bookmaker(): string {
+    return this.picked ?? this.couponBookmaker;
   }
 
   get saved(): boolean {
@@ -91,13 +98,20 @@ export class OddsetSaveComponent {
     return `${l.eventId}|${l.selection.id}`;
   }
 
+  /** Valda bolagets odds, eller null om appen inte har dem. Aldrig ett annat bolags odds. */
+  private listedOdds(l: CouponLeg): number | null {
+    const key = knownBookmaker(this.bookmaker);
+    const at = key ? this.state.legAt(l, key) : null;
+    return at && !at.missing ? at.selection.odds : null;
+  }
+
   oddsText(l: CouponLeg): string {
-    return this.edited.get(this.key(l)) ?? l.selection.odds.toFixed(2).replace('.', ',');
+    return this.edited.get(this.key(l)) ?? this.listedOdds(l)?.toFixed(2).replace('.', ',') ?? '';
   }
 
   takenOdds(l: CouponLeg): number | null {
     // Orörda odds sparas med alla decimaler
-    const odds = this.edited.has(this.key(l)) ? parseDecimal(this.edited.get(this.key(l))) : l.selection.odds;
+    const odds = this.edited.has(this.key(l)) ? parseDecimal(this.edited.get(this.key(l))) : this.listedOdds(l);
     return odds !== null && odds > 1 ? odds : null;
   }
 
@@ -108,6 +122,7 @@ export class OddsetSaveComponent {
   start(): void {
     this.open = true;
     this.error = null;
+    this.picked = null;
     this.edited.clear();
   }
 
@@ -140,7 +155,6 @@ export class OddsetSaveComponent {
     this.error = null;
     this.diary.save(this.request.key, bookmaker, this.stake, this.sizes, legs).subscribe({
       next: () => {
-        rememberBookmaker(bookmaker);
         this.saving = false;
         this.open = false;
         this.request = null;

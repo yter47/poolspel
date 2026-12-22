@@ -6,9 +6,10 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { Observable, Subscription } from 'rxjs';
 import { DiaryBet, DiaryLeg, LegResult, OddsetDiary } from '../../core/models/oddset-diary.model';
+import { bookmakerLabel } from '../../core/services/bookmaker';
 import { sizeLabel } from '../../core/services/oddset-coupon';
 import { OddsetDiaryService, parseDecimal } from '../../core/services/oddset-diary.service';
-import { BookmakerFieldComponent, bookmakerName } from './bookmaker-field.component';
+import { BookmakerFieldComponent } from './bookmaker-field.component';
 import { OddsetNavComponent } from './oddset-nav.component';
 
 const SETTLED_PAGE = 20;
@@ -53,7 +54,7 @@ export class OddsetDiaryComponent implements OnInit {
   private request?: Subscription;
 
   readonly sizeLabel = sizeLabel;
-  readonly bookmakerName = bookmakerName;
+  readonly bookmakerLabel = bookmakerLabel;
 
   ngOnInit(): void {
     this.load();
