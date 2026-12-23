@@ -75,7 +75,8 @@ $theme: mat.define-dark-theme((
 // ---------------------------------------------------------------------
 // Bas
 // ---------------------------------------------------------------------
-*, *::before, *::after { box-sizing: border-box; }
+// manipulation: snabba tryck zoomar inte, men nypzoom och scroll fungerar.
+*, *::before, *::after { box-sizing: border-box; touch-action: manipulation; }
 
 html { -webkit-text-size-adjust: 100%; }
 
