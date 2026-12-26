@@ -167,12 +167,12 @@ public class FootballParsingTests
 public class ClaudeAdjustmentTests
 {
     [Fact]
-    public void CleanAdjustment_CentersAndClamps()
+    public void CleanAdjustment_CentersAndScalesDown()
     {
         var adj = AnalysisService.CleanAdjustment([12, 0, 0], 5);
-        Assert.Equal(5, adj.Home, 6);              // 12 − 4 = 8 → klipps till 5
-        Assert.Equal(-4, adj.Draw, 6);
-        Assert.Equal(-4, adj.Away, 6);
+        Assert.Equal(5, adj.Home, 6);              // 8 / −4 / −4 skalas till 5 / −2,5 / −2,5
+        Assert.Equal(-2.5, adj.Draw, 6);
+        Assert.Equal(-2.5, adj.Away, 6);
     }
 
     [Fact]
@@ -181,4 +181,19 @@ public class ClaudeAdjustmentTests
         var adj = AnalysisService.CleanAdjustment([0, 0, 0], 5);
         Assert.Equal(0, adj.Home + adj.Draw + adj.Away, 9);
     }
+}
+
+public class WinProbabilityTests
+{
+    private static OddsetSelection Pick(string kind, decimal odds, double probability, double ev) =>
+        new("1", "Marknad", "Lag", kind, odds, probability, null, probability, ev);
+
+    [Fact]
+    public void MoneyBackOnDraw_CountsOnlyTheWin() =>
+        // Vinst 50 %, oavgjort 27 %, odds 1,42
+        Assert.Equal(0.5, OddsetService.WinProbability(Pick("dnb", 1.42m, 0.77, 0.5 * 1.42 + 0.27 - 1)), 9);
+
+    [Fact]
+    public void OtherBets_KeepTheirProbability() =>
+        Assert.Equal(0.6, OddsetService.WinProbability(Pick("result", 1.8m, 0.6, 0.08)));
 }

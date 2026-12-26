@@ -8,7 +8,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import {
   BET_TYPES, BetType, MAX_ODDSET_EVENTS, OddsetService, ScanPeriod, TOP_FIVE_LEAGUES,
 } from '../../core/services/oddset.service';
-import { CouponSummary, binomial, sizeLabel, summarize } from '../../core/services/oddset-coupon';
+import { CouponSummary, binomial, sizeLabel, summarize, winChance } from '../../core/services/oddset-coupon';
 import { BOOKMAKERS, BookmakerChoice, bookmakerLabel, priceLine } from '../../core/services/bookmaker';
 import {
   CouponLeg, NewsVerdict, OddsetEvent, OddsetLeague, OddsetMatchAnalysis, OddsetSelection, SelectionKind,
@@ -300,6 +300,7 @@ export class OddsetComponent implements OnInit {
   // Kupong
   // ---------------------------------------------------------------------------
 
+  readonly winChance = winChance;
   private offersKey = '';
   private offersCache: CouponOffer[] = [];
 

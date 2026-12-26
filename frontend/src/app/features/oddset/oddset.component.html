@@ -416,8 +416,8 @@
                   <span class="tag" [class.good]="a.pick.confidence === 'high'" [class.warn]="a.pick.confidence === 'medium'"
                         [class.bad]="a.pick.confidence === 'low'">{{ confidenceLabel(a.pick.confidence) }}</span>
                 }
-                <span class="tag" matTooltip="Vår chans att spelet går in. Oddset: {{ pct(l.selection.marketProbability) }}">
-                  Chans {{ pct(l.probability) }}
+                <span class="tag" matTooltip="{{ l.selection.kind === 'dnb' ? 'Vår chans att vinna. Vid oavgjort får du insatsen tillbaka, så chansen att inte förlora är ' + pct(l.probability) : 'Vår chans att spelet går in' }}. Oddset: {{ pct(l.selection.marketProbability) }}{{ l.selection.kind === 'dnb' ? ' att inte förlora' : '' }}">
+                  Chans {{ pct(winChance(l)) }}
                 </span>
                 @if (l.missing) {
                   <span class="tag warn">{{ noOddsReason(a) ?? 'Finns inte hos ' + bookmakerName }}</span>
@@ -540,7 +540,7 @@
               <div class="kpi">
                 <span class="kpi-label">Chans till vinst</span>
                 <span class="kpi-value">{{ pct(s.profitChance) }}</span>
-                <span class="kpi-sub">Någon rad går in: {{ pct(s.anyRowHits) }}</span>
+                <span class="kpi-sub">Någon rad vinner: {{ pct(s.anyRowHits) }}</span>
               </div>
               <div class="kpi">
                 <span class="kpi-label">Förväntat</span>

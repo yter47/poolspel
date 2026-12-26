@@ -6,6 +6,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { devig } from '../../core/services/devig';
 import { HandinService } from '../../core/services/handin.service';
 import { LocalStoreService } from '../../core/services/local-store.service';
 import { RoundDraftService, optimizeErrorText } from '../../core/services/round-draft.service';
@@ -240,13 +241,9 @@ export class DrawsComponent implements OnInit, OnDestroy {
     return s === '1' ? d.home : s === 'X' ? d.draw : d.away;
   }
 
-  /** Oddsens sannolikhet (enkel normalisering) i procent. */
+  /** Oddsens sannolikhet i procent, utan marginal på samma sätt som i analysen (se devig). */
   impliedOf(m: Match, s: Sign): number {
-    const inv = [m.odds.home, m.odds.draw, m.odds.away].map(o => (o > 0 ? 1 / o : 0));
-    const sum = inv.reduce((a, b) => a + b, 0);
-    if (sum <= 0) return 0;
-    const idx = s === '1' ? 0 : s === 'X' ? 1 : 2;
-    return (inv[idx] / sum) * 100;
+    return devig([m.odds.home, m.odds.draw, m.odds.away])[s === '1' ? 0 : s === 'X' ? 1 : 2] * 100;
   }
 
   /** Underspelat: oddsen ger minst 25 % mer än folkets andel. */

@@ -170,7 +170,7 @@
             </div>
             <div class="tags">
               <span class="tag" [class.good]="l.result === 'won'" [class.bad]="l.result === 'lost'">{{ resultLabel(l) }}</span>
-              @if (l.probability !== null) { <span class="tag">Chans {{ pct(l.probability) }}</span> }
+              @if (l.probability !== null) { <span class="tag">{{ l.kind === 'dnb' ? 'Chans att inte förlora' : 'Chans' }} {{ pct(l.probability) }}</span> }
               @if (l.clv !== null) { <span class="tag" [class.good]="sign(l.clv) === 'pos'" [class.bad]="sign(l.clv) === 'neg'">Stängningsvärde {{ signedPct(l.clv) }}</span> }
               @if (l.newsVerdict) { <span class="tag" [class]="newsTag(l).cls"><mat-icon aria-hidden="true">{{ newsTag(l).icon }}</mat-icon>{{ newsTag(l).text }}</span> }
             </div>

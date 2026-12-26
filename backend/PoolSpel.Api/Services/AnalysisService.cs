@@ -275,12 +275,15 @@ public class AnalysisService : IAnalysisService
         return result;
     }
 
-    /// <summary>Centrerar justeringen till summa 0 och begränsar varje utfall till ±max.</summary>
+    /// <summary>Centrerar justeringen till summa 0 och skalar ned den så att inget utfall flyttas mer än ±max.
+    /// Kapas utfallen var för sig blir summan inte 0, och normaliseringen efteråt flyttar dem förbi taket.</summary>
     public static AnalysisProbability CleanAdjustment(double[] raw, double maxPp)
     {
         var finite = raw.Select(v => double.IsFinite(v) ? v : 0).ToArray();
         double mean = finite.Average();
-        var centered = finite.Select(v => Math.Clamp(v - mean, -maxPp, maxPp)).ToArray();
+        double largest = finite.Max(v => Math.Abs(v - mean));
+        double scale = largest > maxPp ? maxPp / largest : 1;
+        var centered = finite.Select(v => (v - mean) * scale).ToArray();
         return new AnalysisProbability(Math.Round(centered[0], 2), Math.Round(centered[1], 2), Math.Round(centered[2], 2));
     }
 

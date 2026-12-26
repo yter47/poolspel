@@ -891,7 +891,9 @@ public partial class OddsetService : IOddsetService
             .FirstOrDefault()
             ?? all.OrderByDescending(s => s.Probability).First();
 
-        var confidence = pick.Probability >= 0.6 ? "high" : pick.Probability >= 0.42 ? "medium" : "low";
+        // För "pengarna tillbaka" är Probability chansen att inte förlora. Säkerheten gäller chansen att vinna.
+        double win = WinProbability(pick);
+        var confidence = win >= 0.6 ? "high" : win >= 0.42 ? "medium" : "low";
         var reasoning = pick.SharpProbability is not null && p.Sharp is not null
             ? $"Högst förväntat värde bland spel med minst {minProb:P0} chans: {p.Sharp.Source} ger " +
               $"{pick.SharpProbability:P0} mot Oddsets {pick.MarketProbability:P0}."
@@ -900,6 +902,15 @@ public partial class OddsetService : IOddsetService
         if (p.Model is null) reasoning += " Statistik saknas, så bedömningen bygger bara på oddsen.";
         return new OddsetPick(pick, "model", pick.Probability, pick.Ev, confidence, reasoning);
     }
+
+    /// <summary>
+    /// Chansen att spelet vinner. För "pengarna tillbaka vid oavgjort" är Probability vinst + oavgjort och
+    /// Ev = vinst × odds + oavgjort − 1, så vinstchansen går att lösa ut.
+    /// </summary>
+    public static double WinProbability(OddsetSelection s) =>
+        s.Kind == "dnb" && s.Odds > 1
+            ? Math.Clamp((s.Ev + 1 - s.Probability) / ((double)s.Odds - 1), 0, s.Probability)
+            : s.Probability;
 
     private async Task<Dictionary<long, ClaudePick>> GetClaudePicksAsync(
         List<Prepared> matches, HashSet<string> allowed, string? bookmaker)

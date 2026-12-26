@@ -13,7 +13,7 @@ export interface CouponSummary {
   expectedReturn: number;
   /** Förväntad vinst/förlust i kronor (återbetalning − insats). */
   expectedProfit: number;
-  /** Chans att minst en rad går in. */
+  /** Chans att minst en rad går in med vinst. Bara insatsen tillbaka räknas inte. */
   anyRowHits: number;
   /** Chans att få tillbaka mer än insatsen. */
   profitChance: number;
@@ -51,9 +51,45 @@ function combinations<T>(items: T[], k: number): T[][] {
 }
 
 /**
+ * Chansen att spelet vinner. För "pengarna tillbaka vid oavgjort" är probability chansen att inte
+ * förlora, alltså vinst + oavgjort. Då följer vinsten av ev = vinst × odds + oavgjort − 1.
+ */
+export function winChance(l: Pick<CouponLeg, 'selection' | 'probability' | 'ev'>): number {
+  const { kind, odds } = l.selection;
+  if (kind !== 'dnb' || odds <= 1) return l.probability;
+  return Math.min(l.probability, Math.max(0, (l.ev + 1 - l.probability) / (odds - 1)));
+}
+
+/**
+ * Går igenom alla utfall: vinst (odds), insatsen tillbaka (1) och förlust (0) per spel, högst 3⁸ fall.
+ * sums[k] = summan över alla rader med k spel, så att raderna inte behöver räknas en och en.
+ */
+function chances(legs: CouponLeg[], sizes: Set<number>, rowCount: number): { anyRowHits: number; profitChance: number } {
+  const smallest = Math.min(...sizes);
+  let anyRowHits = 0;
+  let profitChance = 0;
+  const visit = (i: number, p: number, won: number, alive: number, sums: number[]): void => {
+    if (p === 0) return;
+    if (i === legs.length) {
+      if (won > 0 && alive >= smallest) anyRowHits += p;
+      const paid = sums.reduce((sum, v, k) => (sizes.has(k) ? sum + v : sum), 0);
+      if (paid > rowCount + 1e-9) profitChance += p;
+      return;
+    }
+    const win = winChance(legs[i]);
+    const withLeg = (m: number) => sums.map((v, k) => (k > 0 ? v + m * sums[k - 1] : v));
+    visit(i + 1, p * win, won + 1, alive + 1, withLeg(legs[i].selection.odds));
+    visit(i + 1, p * (legs[i].probability - win), won, alive + 1, withLeg(1));
+    visit(i + 1, p * (1 - legs[i].probability), won, alive, sums);
+  };
+  if (rowCount > 0) visit(0, 1, 0, 0, [1, ...legs.map(() => 0)]);
+  return { anyRowHits, profitChance };
+}
+
+/**
  * Räknar ut ett system: alla rader för de valda storlekarna (t.ex. alla dubblar och tripplar).
  * Matcherna antas oberoende. Förväntat värde per rad = insats × Π(1 + evᵢ), vilket också
- * räknar "pengarna tillbaka vid oavgjort" rätt. Chanserna räknas exakt över alla 2ⁿ utfall.
+ * räknar "pengarna tillbaka vid oavgjort" rätt. Chanserna räknas exakt över alla utfall.
  */
 export function summarize(legs: CouponLeg[], sizes: number[], stake: number): CouponSummary {
   const rows: CouponRow[] = [];
@@ -67,21 +103,7 @@ export function summarize(legs: CouponLeg[], sizes: number[], stake: number): Co
   const maxWin = rows.reduce((s, r) => s + r.odds * stake, 0);
   const expectedReturn = rows.reduce((s, r) => s + stake * r.legs.reduce((m, l) => m * (1 + l.ev), 1), 0);
 
-  // Exakt fördelning över vilka matcher som går in (högst 2⁸ = 256 fall)
-  let anyRowHits = 0;
-  let profitChance = 0;
-  if (rows.length > 0) {
-    const index = new Map(legs.map((l, i) => [l.eventId, i]));
-    const rowMasks = rows.map(r => r.legs.reduce((m, l) => m | (1 << index.get(l.eventId)!), 0));
-    for (let mask = 0; mask < 1 << legs.length; mask++) {
-      let p = 1;
-      legs.forEach((l, i) => (p *= mask & (1 << i) ? l.probability : 1 - l.probability));
-      let ret = 0;
-      rows.forEach((r, i) => { if ((rowMasks[i] & mask) === rowMasks[i]) ret += r.odds * stake; });
-      if (ret > 0) anyRowHits += p;
-      if (ret > totalStake) profitChance += p;
-    }
-  }
+  const { anyRowHits, profitChance } = chances(legs, new Set(sizes), rows.length);
 
   return {
     rows,
