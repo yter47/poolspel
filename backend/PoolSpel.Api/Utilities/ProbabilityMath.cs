@@ -108,6 +108,17 @@ public static class ProbabilityMath
         return Normalize(log.Select(l => Math.Exp(l - max)).ToArray());
     }
 
+    /// <summary>
+    /// Krymper en bedömning mot folkets andelar: p' ∝ p^weight · folket^(1 − weight).
+    /// weight = 1 ger bedömningen oförändrad, 0 ger folkets andelar.
+    /// </summary>
+    public static double[] ShrinkToPublic(double[] p, double[] shares, double weight)
+    {
+        var pooled = p.Select((x, i) => Math.Pow(Math.Max(x, Floor), weight) * Math.Pow(Math.Max(shares[i], Floor), 1 - weight)).ToArray();
+        double sum = pooled.Sum();
+        return pooled.Select(x => x / sum).ToArray();
+    }
+
     // -------------------------------------------------------------------------
     // Utvärdering (lägre = bättre för alla tre)
     // -------------------------------------------------------------------------

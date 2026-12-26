@@ -14,6 +14,7 @@ public class SystemController : ControllerBase
     private readonly IFootballStatsService _statsService;
     private readonly IAnalysisService _analysisService;
     private readonly ISystemService _systemService;
+    private readonly PoolForecastService _forecastService;
     private readonly IConfiguration _configuration;
     private readonly ILogger<SystemController> _logger;
 
@@ -25,6 +26,7 @@ public class SystemController : ControllerBase
         IFootballStatsService statsService,
         IAnalysisService analysisService,
         ISystemService systemService,
+        PoolForecastService forecastService,
         IConfiguration configuration,
         ILogger<SystemController> logger)
     {
@@ -32,6 +34,7 @@ public class SystemController : ControllerBase
         _statsService = statsService;
         _analysisService = analysisService;
         _systemService = systemService;
+        _forecastService = forecastService;
         _configuration = configuration;
         _logger = logger;
     }
@@ -58,7 +61,7 @@ public class SystemController : ControllerBase
 
             // Claude-justeringarna cachas per omgång, så omoptimering med annan budget är snabb
             var analyses = await _analysisService.AnalyzeDrawAsync(draw, stats);
-            var pool = SystemEvaluator.FromDraw(draw, _configuration);
+            var pool = SystemEvaluator.FromDraw(draw, _configuration, await _forecastService.GetAsync(draw));
             var suggestion = _systemService.OptimizeSystem(analyses, maxRows, request.OverriddenEvents, risk, pool);
 
             return Ok(new OptimizationResult(suggestion, analyses));

@@ -12,6 +12,7 @@ namespace PoolSpel.Api.Models;
 /// ValueEdge  = slutlig sannolikhet − folkets andel (procentenheter)
 /// ValueRatio = slutlig sannolikhet / folkets andel (1.0 = rättvist spelat, &gt; 1 = underspelat)
 /// </summary>
+/// <param name="DrawnByLot">Matchen är struken och tecknet lottas. Sannolikheterna är då lottningens och kända exakt.</param>
 public record MatchAnalysis(
     int EventNumber,
     string HomeTeam,
@@ -27,7 +28,8 @@ public record MatchAnalysis(
     string Recommendation,    // "1", "X" eller "2" – mest sannolika utfallet
     string ValuePick,         // utfallet med högst värdekvot (bland rimliga utfall)
     string Confidence,        // "low", "medium" eller "high" – härleds från sannolikheterna
-    string Reasoning
+    string Reasoning,
+    bool DrawnByLot = false
 );
 
 /// <summary>

@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Caching.Memory;
 using PoolSpel.Api.HttpClients;
 using PoolSpel.Api.Models;
+using Match = PoolSpel.Api.Models.Match;
 
 namespace PoolSpel.Api.Services;
 
@@ -16,7 +18,7 @@ namespace PoolSpel.Api.Services;
 ///   Odds-format: { "one": "4,75", "x": "4,40", "two": "1,70" }  (komma som decimaltecken)
 ///   Fördelning:  svenskaFolket: { "one": "17", "x": "19", "two": "64" }  (heltal i procent)
 /// </summary>
-public class DrawService : IDrawService
+public partial class DrawService : IDrawService
 {
     private readonly SvenskaSpelClient _client;
     private readonly IMemoryCache _cache;
@@ -206,8 +208,24 @@ public class DrawService : IDrawService
             );
         }
 
-        return new Match(eventNumber, homeTeam, awayTeam, startTime, odds, distribution);
+        return new Match(eventNumber, homeTeam, awayTeam, startTime, odds, distribution, ReadLottery(node));
     }
+
+    /// <summary>
+    /// En struken match lottas, och chanserna står i kommentaren: "Procentfördelning vid lottning: 57-24-19"
+    /// eller "Fördelning vid lottning: 5-5-6". null om matchen spelas eller om chanserna inte är kända.
+    /// </summary>
+    public static Distribution? ReadLottery(JsonNode node)
+    {
+        if (node["cancelled"] is not JsonValue flag || !flag.TryGetValue(out bool cancelled) || !cancelled) return null;
+        var m = LotteryPattern().Match(node["eventComment"]?.ToString() ?? "");
+        if (!m.Success) return null;
+        var parts = Enumerable.Range(1, 3).Select(i => decimal.Parse(m.Groups[i].Value, CultureInfo.InvariantCulture)).ToArray();
+        return parts.Sum() > 0 ? new Distribution(parts[0], parts[1], parts[2]) : null;
+    }
+
+    [GeneratedRegex(@"lottning\D*?(\d{1,3})\s*-\s*(\d{1,3})\s*-\s*(\d{1,3})", RegexOptions.IgnoreCase)]
+    private static partial Regex LotteryPattern();
 
     // ---------------------------------------------------------------------------
     // Hjälpmetoder

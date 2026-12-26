@@ -17,14 +17,32 @@ namespace PoolSpel.Api.Services;
 ///
 /// α (risk) = 1 → högsta chansen till 13 rätt, α → 0 → mest värde (skrällar).
 /// Med risk = null provas flera α och den med högst simulerad förväntad återbetalning väljs.
+///
+/// Systemen tas fram med vår egen bedömning men värderas med den krympt mot folkets andelar
+/// (<see cref="TrustInOwn"/>), så krympningen påverkar valet bara genom vilken α som vinner. Att krympa redan
+/// här ovanför gav sämre system enligt värderingen själv: i snitt 45 % mot 61 % vid 96 rader i 45 omgångar.
+/// Den dämpar värdekvoterna, och då räcker inte α ner till de mest värdefulla systemen.
 /// </summary>
 public class SystemService : ISystemService
 {
     private const double DefaultRisk = 0.7;
     private static readonly double[] AutoRiskCandidates = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
-    private const int AutoSimulations = 20000;
-    private const int FinalSimulations = 20000;
+    private const int Simulations = 20000;
     private const double MinShare = 0.005;
+
+    /// <summary>En kupong har alltid 13 matcher. Även en struken räknas, eftersom dess tecken lottas.</summary>
+    private const int CouponMatches = 13;
+
+    /// <summary>
+    /// Hur mycket vi litar på vår egen bedömning när systemet värderas, resten är folkets andelar. I 554 matcher
+    /// passade 0,65 bäst, men osäkerheten är stor. Därför räknas intervallet på 0,35 och 0,9.
+    /// </summary>
+    public const double TrustInOwn = 0.65;
+    private const double LowTrust = 0.35;
+    private const double HighTrust = 0.90;
+
+    /// <summary>Intervallet täcker 80 % av prognosfelet för omsättningen.</summary>
+    private const double TurnoverIntervalZ = 1.28;
 
     private readonly ISystemEvaluator _evaluator;
     private readonly ILogger<SystemService> _logger;
@@ -41,6 +59,7 @@ public class SystemService : ISystemService
     {
         var ordered = analyses.OrderBy(a => a.EventNumber).ToList();
         var inputs = ordered.Select(ToInput).ToList();
+        var valued = Shrink(ordered, inputs, TrustInOwn);
 
         var overrideDict = (overrides ?? [])
             .Where(o => o.Outcomes.Count > 0)
@@ -57,17 +76,21 @@ public class SystemService : ISystemService
         bool auto = risk is null && pool is not null;
         double alpha = Math.Clamp(risk ?? DefaultRisk, 0.0, 1.0);
         int[] masks;
+        SystemMetrics metrics;
 
         if (auto)
         {
-            (alpha, masks) = AutoRisk(inputs, forced, budget, pool!);
+            (alpha, masks, metrics) = AutoRisk(inputs, valued, forced, budget, pool!);
         }
         else
         {
             masks = Solve(inputs, forced, budget, alpha);
+            metrics = Evaluate(valued, masks, pool);
         }
+        metrics = pool is null
+            ? metrics
+            : ForDisplay(metrics, pool, trust => FillCoupon(Shrink(ordered, inputs, trust), masks));
 
-        var metrics = _evaluator.Evaluate(inputs, masks, pool, FinalSimulations);
         int totalRows = (int)masks.Aggregate(1L, (acc, m) => acc * BitOperations.PopCount((uint)m));
 
         var selections = ordered.Select((a, i) =>
@@ -97,29 +120,83 @@ public class SystemService : ISystemService
     // Optimering
     // -------------------------------------------------------------------------
 
-    private (double Alpha, int[] Masks) AutoRisk(List<MatchInput> inputs, int?[] forced, int budget, PoolContext pool)
+    private (double Alpha, int[] Masks, SystemMetrics Metrics) AutoRisk(
+        List<MatchInput> inputs, List<MatchInput> valued, int?[] forced, int budget, PoolContext pool)
     {
-        double bestAlpha = DefaultRisk;
-        int[]? bestMasks = null;
-        double bestEv = double.NegativeInfinity;
-        var seen = new HashSet<string>();
+        var candidates = AutoRiskCandidates
+            .Select(alpha => (Alpha: alpha, Masks: Solve(inputs, forced, budget, alpha)))
+            .DistinctBy(c => string.Join(",", c.Masks))
+            .ToList();
 
-        foreach (var alpha in AutoRiskCandidates)
-        {
-            var masks = Solve(inputs, forced, budget, alpha);
-            if (!seen.Add(string.Join(",", masks))) continue;   // samma system som en tidigare α
+        // Samma slumpfrö för alla, så jämförelsen är rättvis och resultatet beror inte på ordningen
+        var metrics = new SystemMetrics[candidates.Count];
+        Parallel.For(0, candidates.Count, i => metrics[i] = Evaluate(valued, candidates[i].Masks, pool));
 
-            var ev = _evaluator.Evaluate(inputs, masks, pool, AutoSimulations).ExpectedReturnSek ?? 0;
-            if (ev > bestEv + 1e-9)
-            {
-                bestEv = ev;
-                bestAlpha = alpha;
-                bestMasks = masks;
-            }
-        }
-
-        return (bestAlpha, bestMasks ?? Solve(inputs, forced, budget, DefaultRisk));
+        int best = 0;
+        for (int i = 1; i < candidates.Count; i++)
+            if (metrics[i].ExpectedReturnSek > metrics[best].ExpectedReturnSek + 1e-9) best = i;
+        return (candidates[best].Alpha, candidates[best].Masks, metrics[best]);
     }
+
+    private SystemMetrics Evaluate(List<MatchInput> inputs, int[] masks, PoolContext? pool)
+    {
+        var (matches, signs) = FillCoupon(inputs, masks);
+        return _evaluator.Evaluate(matches, signs, pool, Simulations) with { MissingMatches = matches.Count - inputs.Count };
+    }
+
+    /// <summary>
+    /// Saknas en match i svaret från Svenska Spel finns den ändå på kupongen. Den räknas som ett gissat tecken,
+    /// annars skulle chansen till 12 av 12 visas som 13 rätt och potten för 13 rätt falla bort.
+    /// </summary>
+    private static (List<MatchInput> Matches, int[] Masks) FillCoupon(List<MatchInput> inputs, int[] masks)
+    {
+        int missing = Math.Max(0, CouponMatches - inputs.Count);
+        double[] unknown = [1.0 / 3, 1.0 / 3, 1.0 / 3];
+        return ([.. inputs, .. Enumerable.Repeat(new MatchInput(unknown, unknown), missing)],
+            [.. masks, .. Enumerable.Repeat(1, missing)]);
+    }
+
+    /// <summary>Lägger till intervallet, eller döljer återbetalningen när den ännu inte går att lita på.</summary>
+    private SystemMetrics ForDisplay(
+        SystemMetrics metrics, PoolContext pool, Func<double, (List<MatchInput> Matches, int[] Masks)> atTrust)
+    {
+        var forecast = pool.Forecast;
+        metrics = metrics with
+        {
+            CurrentTurnoverSek = forecast?.CurrentTurnover ?? pool.Turnover,
+            RolloverSek = forecast is null ? null : forecast.Rollover is { } r ? Math.Round(r) : null,
+            ReturnNote = forecast is null ? null : forecast.ExpectedTurnover is null ? "no-history" : forecast.IsEarly ? "early" : null,
+        };
+        if (metrics.ReturnNote is not null)
+            return metrics with
+            {
+                ExpectedReturnSek = null, ExpectedRoi = null, ExpectedReturnByDivision = null,
+                ProfitChance = null, RoiWithoutTop = null,
+            };
+        if (metrics.ExpectedRoi is not { } roi) return metrics;
+
+        double sd = forecast?.LogSd ?? 0;
+        // Omsättningen kan inte sjunka under det som redan är spelat
+        double low = Math.Max(forecast?.CurrentTurnover ?? 0, pool.Turnover * Math.Exp(-TurnoverIntervalZ * sd));
+        double high = Math.Max(low, pool.Turnover * Math.Exp(TurnoverIntervalZ * sd));
+
+        var results = new IReadOnlyList<double>[2];
+        Parallel.For(0, 2, i =>
+        {
+            var (matches, masks) = atTrust(i == 0 ? LowTrust : HighTrust);
+            results[i] = _evaluator.RoiAt(matches, masks, pool, [low, high], Simulations);
+        });
+        var all = results.SelectMany(x => x).Append(roi).ToList();
+        return metrics with { RoiLow = Math.Round(all.Min(), 4), RoiHigh = Math.Round(all.Max(), 4) };
+    }
+
+    /// <summary>
+    /// Där vi och folket är oense har folket ofta delvis rätt. Lottade matcher krymps inte, de är kända exakt.
+    /// </summary>
+    private static List<MatchInput> Shrink(List<MatchAnalysis> analyses, List<MatchInput> inputs, double trust) =>
+        inputs
+            .Select((m, i) => analyses[i].DrawnByLot ? m : m with { P = ProbabilityMath.ShrinkToPublic(m.P, m.S, trust) })
+            .ToList();
 
     /// <summary>
     /// DP över matcherna. Tillstånd = antal rader hittills, värde = bästa summan av
@@ -242,10 +319,17 @@ public class SystemService : ISystemService
         var text = $"System med {totalRows} rader: {string.Join(", ", parts)}. " +
                    $"Chans till 13 rätt: {FormatChance(metrics.P13)}, minst 10 rätt: {metrics.P10Plus:P0}.";
 
-        if (metrics.ExpectedReturnSek is { } ev && metrics.ExpectedRoi is { } roi)
-            text += $" Förväntad återbetalning {ev:N0} kr ({(roi >= 0 ? "+" : "")}{roi:P0}).";
+        if (metrics is { RoiLow: { } low, RoiHigh: { } high, ProfitChance: { } profit })
+            text += $" I snitt {FormatRoi(low)} till {FormatRoi(high)} på insatsen, chans att gå plus {profit:P0}.";
 
         return text;
+    }
+
+    /// <summary>Hela femtal räcker, eftersom osäkerheten är mycket större än så.</summary>
+    private static string FormatRoi(double roi)
+    {
+        var percent = (int)(Math.Round(roi * 20) * 5);
+        return percent > 0 ? $"+{percent} %" : percent < 0 ? $"−{-percent} %" : "0 %";
     }
 
     private static string FormatChance(double p) =>

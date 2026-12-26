@@ -77,6 +77,7 @@ builder.Services.AddSingleton<ClaudeClient>();
 // Existing services
 builder.Services.AddScoped<IDrawService, DrawService>();
 builder.Services.AddScoped<ISystemService, SystemService>();
+builder.Services.AddScoped<PoolForecastService>();
 if (string.Equals(builder.Configuration["Stats:Provider"], "apifootball", StringComparison.OrdinalIgnoreCase))
     builder.Services.AddScoped<IFootballStatsService, FootballStatsService>();
 else

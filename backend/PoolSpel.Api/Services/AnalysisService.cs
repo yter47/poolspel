@@ -65,7 +65,7 @@ public class AnalysisService : IAnalysisService
         var adjustments = await GetClaudeAdjustmentsAsync(draw, bases);
 
         return bases
-            .Select(b => Finalize(b, adjustments.GetValueOrDefault(b.Match.EventNumber)))
+            .Select(b => Finalize(b, b.Match.Lottery is null ? adjustments.GetValueOrDefault(b.Match.EventNumber) : null))
             .ToList();
     }
 
@@ -98,6 +98,11 @@ public class AnalysisService : IAnalysisService
 
         // Utan odds och modell finns ingen egen information – utgå från folket (värde 1.0 överallt)
         var blend = sources.Count > 0 ? ProbabilityMath.LogPool(sources) : publicProb;
+
+        // En struken match lottas, så då säger varken odds eller modell något
+        if (match.Lottery is { } lots)
+            return new BaseAnalysis(match, null, publicProb, null, null,
+                ProbabilityMath.Normalize([(double)lots.Home, (double)lots.Draw, (double)lots.Away]), null);
 
         return new BaseAnalysis(match, stats, publicProb, market, poisson, blend, overround);
     }
@@ -174,7 +179,8 @@ public class AnalysisService : IAnalysisService
             Recommendation: ProbabilityMath.Signs[recIdx],
             ValuePick: ProbabilityMath.Signs[valueIdx],
             Confidence: confidence,
-            Reasoning: reasoning);
+            Reasoning: reasoning,
+            DrawnByLot: b.Match.Lottery is not null);
     }
 
     private static string AutoReasoning(BaseAnalysis b, AnalysisProbability final, double[] ratio, int recIdx, int valueIdx)
@@ -187,7 +193,7 @@ public class AnalysisService : IAnalysisService
             parts.Add($"modellen {ProbabilityMath.ToArray(b.Poisson.Probability)[recIdx]:P0} (λ {b.Poisson.LambdaHome:0.00}–{b.Poisson.LambdaAway:0.00})");
 
         var vSign = ProbabilityMath.Signs[valueIdx];
-        var text = parts.Count > 0 ? string.Join(", ", parts) + "." : "Inga odds eller statistik – folkets fördelning används.";
+        var text = b.Match.Lottery is not null ? "Matchen är struken och tecknet lottas. Chanserna är lottningens." : parts.Count > 0 ? string.Join(", ", parts) + "." : "Inga odds eller statistik – folkets fördelning används.";
         return $"{text} Bäst värde: {vSign} (kvot {ratio[valueIdx]:0.00}, folket {ProbabilityMath.ToArray(b.Public)[valueIdx]:P0}).";
     }
 
