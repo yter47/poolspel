@@ -24,7 +24,9 @@ public class ClaudeClient
     public ClaudeClient(IConfiguration configuration, ILogger<ClaudeClient> logger)
     {
         _logger = logger;
-        _model = configuration["Anthropic:Model"] is { Length: > 0 } m ? m : "claude-opus-5-5";
+        _model = configuration["Anthropic:Model"] is { Length: > 0 } m ? m : "claude-opus-5-6";
+        PickModel = configuration["Anthropic:PickModel"] is { Length: > 0 } pick ? pick : "claude-sonnet-5-6";
+        ExtractModel = configuration["Anthropic:ExtractModel"] is { Length: > 0 } extract ? extract : "claude-haiku-5-5";
 
         var apiKey = configuration["Anthropic:ApiKey"];
         if (string.IsNullOrWhiteSpace(apiKey))
@@ -36,7 +38,14 @@ public class ClaudeClient
 
     public bool IsConfigured => _client is not null;
 
+    /// <summary>Modellen för nyhetskollen, där ett missat besked kostar mer än själva anropet.</summary>
     public string Model => _model;
+
+    /// <summary>Väljer och motiverar spel på Oddset. Reglerna är fasta och chanserna låsta, så en billigare modell räcker.</summary>
+    public string PickModel { get; }
+
+    /// <summary>Gör om färdiga anteckningar till JSON.</summary>
+    public string ExtractModel { get; }
 
     /// <summary>Fritextsvar från en webbsökning, med förbrukning för kostnadsberäkning.</summary>
     public sealed record ResearchResult(string Text, int Searches, long InputTokens, long OutputTokens, string Model);
@@ -111,21 +120,24 @@ public class ClaudeClient
     /// Returnerar null om modellen avböjer (även efter fallback).
     /// </summary>
     public async Task<string?> GetStructuredJsonAsync(
-        string system, string prompt, Dictionary<string, JsonElement> schema, CancellationToken cancellationToken = default)
-        => (await GetStructuredJsonWithUsageAsync(system, prompt, schema, cancellationToken)).Json;
+        string system, string prompt, Dictionary<string, JsonElement> schema, string? model = null,
+        CancellationToken cancellationToken = default)
+        => (await GetStructuredJsonWithUsageAsync(system, prompt, schema, model, cancellationToken)).Json;
 
     /// <summary>Som <see cref="GetStructuredJsonAsync"/>, men med förbrukade tokens.</summary>
     public async Task<(string? Json, long InputTokens, long OutputTokens)> GetStructuredJsonWithUsageAsync(
-        string system, string prompt, Dictionary<string, JsonElement> schema, CancellationToken cancellationToken = default)
+        string system, string prompt, Dictionary<string, JsonElement> schema, string? model = null,
+        CancellationToken cancellationToken = default)
     {
         if (_client is null)
             throw new InvalidOperationException("Claude är inte konfigurerad (saknar API-nyckel).");
 
-        _logger.LogInformation("Skickar prompt till Claude ({Model}), längd: {Length} tecken", _model, prompt.Length);
+        model ??= _model;
+        _logger.LogInformation("Skickar prompt till Claude ({Model}), längd: {Length} tecken", model, prompt.Length);
 
         var response = await _client.Beta.Messages.Create(new MessageCreateParams
         {
-            Model = _model,
+            Model = model,
             MaxTokens = 16000,
             Betas = [AnthropicBeta.ServerSideFallback2026_07_01],
             Fallbacks = new Default(),

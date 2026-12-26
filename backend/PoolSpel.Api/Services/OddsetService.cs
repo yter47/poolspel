@@ -922,7 +922,7 @@ public partial class OddsetService : IOddsetService
 
         try
         {
-            var json = await _claude.GetStructuredJsonAsync(SystemPrompt, BuildPrompt(usable, allowed, bookmaker), PickSchema);
+            var json = await _claude.GetStructuredJsonAsync(SystemPrompt, BuildPrompt(usable, allowed, bookmaker), PickSchema, _claude.PickModel);
             if (json is null)
             {
                 ClaudeStatus = "refused";

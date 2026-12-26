@@ -30,8 +30,11 @@ public class NewsCheckService(
     /// <summary>Pris i USD per miljon tokens (in, ut) för modeller vi känner till.</summary>
     private static readonly Dictionary<string, (double In, double Out)> Prices = new()
     {
+        ["claude-opus-5-6"] = (4.0, 20.0),
         ["claude-opus-5-5"] = (4.0, 20.0),
+        ["claude-sonnet-5-6"] = (2.0, 10.0),
         ["claude-sonnet-5-5"] = (2.0, 10.0),
+        ["claude-haiku-5-5"] = (0.1, 0.5),   // gäller prompter upp till 100 000 tokens
         ["claude-fable-5-2"] = (8.0, 40.0),
     };
     private const double UsdPerSearch = 0.01;
@@ -66,13 +69,11 @@ public class NewsCheckService(
             if (research is null) return new NewsCheckResult(verdicts, "refused", 0, null);
 
             var (json, inTokens, outTokens) = await claude.GetStructuredJsonWithUsageAsync(
-                ConvertSystem, ConvertPrompt(todo, research.Text), VerdictSchema);
+                ConvertSystem, ConvertPrompt(todo, research.Text), VerdictSchema, claude.ExtractModel);
 
-            double? cost = Prices.TryGetValue(claude.Model, out var p)
-                ? (research.InputTokens + inTokens) * p.In / 1e6
-                  + (research.OutputTokens + outTokens) * p.Out / 1e6
-                  + research.Searches * UsdPerSearch
-                : null;
+            double? cost = TokenCost(claude.Model, research.InputTokens, research.OutputTokens)
+                + TokenCost(claude.ExtractModel, inTokens, outTokens)
+                + research.Searches * UsdPerSearch;
 
             var now = DateTime.UtcNow;
             var parsed = Parse(json, todo, now);
@@ -89,6 +90,10 @@ public class NewsCheckService(
             return new NewsCheckResult(verdicts, AnalysisService.ClassifyClaudeError(ex), 0, null);
         }
     }
+
+    /// <summary>Kostnad i USD, eller null om modellens pris är okänt.</summary>
+    public static double? TokenCost(string model, long input, long output) =>
+        Prices.TryGetValue(model, out var p) ? (input * p.In + output * p.Out) / 1e6 : null;
 
     private static string Key(NewsCheckBet b) => Key(b.EventId, b.SelectionId);
     private static string Key(long eventId, string selectionId) => $"news_{eventId}_{selectionId}";

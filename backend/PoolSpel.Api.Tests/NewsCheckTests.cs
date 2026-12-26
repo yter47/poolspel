@@ -53,6 +53,19 @@ public class NewsCheckTests
     }
 
     [Fact]
+    public void Default_models_have_known_prices()
+    {
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var claude = new PoolSpel.Api.HttpClients.ClaudeClient(config,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<PoolSpel.Api.HttpClients.ClaudeClient>.Instance);
+
+        Assert.Equal(6.0, NewsCheckService.TokenCost(claude.Model, 1_000_000, 100_000)!.Value, 6);
+        Assert.Equal(3.0, NewsCheckService.TokenCost(claude.PickModel, 1_000_000, 100_000)!.Value, 6);
+        Assert.Equal(0.15, NewsCheckService.TokenCost(claude.ExtractModel, 1_000_000, 100_000)!.Value, 6);
+        Assert.Null(NewsCheckService.TokenCost("okänd", 1, 1));
+    }
+
+    [Fact]
     public void No_source_is_not_the_same_as_ok_or_unchecked()
     {
         const string json = """{"verdicts":[{"id":"b1","verdict":"no-source","reason":"Ingen källa om matchen.","source":""}]}""";
