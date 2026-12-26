@@ -221,8 +221,8 @@
             <h2 class="round-title">
               Omgång {{ group.drawNumber }}
               <span class="tag">{{ gameLabel(group.gameType) }}</span>
-              <span class="tag" [class.good]="group.status === 'closed'" [class.warn]="group.status !== 'closed'">
-                {{ group.status === 'closed' ? 'Avgjord' : 'Öppen' }}
+              <span class="tag" [class.good]="group.settled" [class.warn]="!group.settled">
+                {{ group.settled ? 'Avgjord' : group.status === 'closed' ? 'Stängd, inte rättad' : 'Öppen' }}
               </span>
             </h2>
             @if (group.roundDate) {

@@ -12,6 +12,11 @@ export const routes: Routes = [
       import('./features/draws/draws.component').then(m => m.DrawsComponent),
   },
   {
+    path: 'live',
+    loadComponent: () =>
+      import('./features/live/live.component').then(m => m.LiveComponent),
+  },
+  {
     path: 'analysis',
     loadComponent: () =>
       import('./features/analysis/analysis.component').then(m => m.AnalysisComponent),

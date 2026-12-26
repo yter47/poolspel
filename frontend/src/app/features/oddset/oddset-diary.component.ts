@@ -8,6 +8,7 @@ import { Observable, Subscription } from 'rxjs';
 import { DiaryBet, DiaryLeg, LegResult, OddsetDiary } from '../../core/models/oddset-diary.model';
 import { bookmakerLabel } from '../../core/services/bookmaker';
 import { sizeLabel } from '../../core/services/oddset-coupon';
+import { LiveService } from '../../core/services/live.service';
 import { OddsetDiaryService, parseDecimal } from '../../core/services/oddset-diary.service';
 import { BookmakerFieldComponent } from './bookmaker-field.component';
 import { OddsetManualComponent } from './oddset-manual.component';
@@ -39,6 +40,7 @@ interface EditState {
 export class OddsetDiaryComponent implements OnInit {
   private readonly service = inject(OddsetDiaryService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly live = inject(LiveService);
 
   diary: OddsetDiary | null = null;
   loading = false;
@@ -214,6 +216,7 @@ export class OddsetDiaryComponent implements OnInit {
         this.busyId = null;
         done?.();
         this.load();
+        this.live.refresh();
       },
       error: err => {
         this.busyId = null;

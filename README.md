@@ -117,6 +117,16 @@ När backend är igång sköter ett bakgrundsjobb två saker.
 Det blir ungefär 30–35 anrop i veckan till Svenska Spel om datorn alltid är på. Stäng av med
 `"Automation": { "Enabled": false }` i appsettings.
 
+### Kupongen live och Kvar att göra
+
+När spelstopp har varit visar sidan 376 (`/live`) de system som är markerade som spelade: ställning, vilka tecken som
+sitter just nu och högsta möjliga antal rätt. Ställningen kommer från Svenska Spels omgång (`draws/{nr}`) och hämtas
+högst en gång i minuten, bara när någon tittar. Inget sparas, rättningen sköts som vanligt.
+
+Överst på alla sidor visas högst tre påminnelser: en omgång som stänger inom ett dygn utan spelat system (bara spel där
+något system sparats de senaste 60 dagarna), en stängd omgång där inget sparat system är markerat, och spel i
+Speldagboken som väntar på resultat. En dold påminnelse kommer inte tillbaka.
+
 ### Speldagboken
 
 Tryck på **Jag har lagt kupongen** under en kupong, så sparas den under Oddset → Speldagbok. Välj spelbolag och ändra
@@ -150,6 +160,8 @@ kostar inga Claude-krediter. Kör med `-c Release`, så krockar bygget inte med 
 |-------|-------------------------------|------------------------------------------|
 | GET   | `/api/draws/{game}`           | Aktuell omgång med matcher och odds      |
 | GET   | `/api/draws/{game}/all`       | Alla tillgängliga omgångar               |
+| GET   | `/api/live`                   | Spelade kuponger med ställningen just nu |
+| GET   | `/api/todo`                   | Sådant som kan ha glömts                 |
 
 `{game}` är antingen `stryktipset` eller `europatipset`.
 

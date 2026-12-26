@@ -242,11 +242,20 @@ public class OddsetDiaryService(PoolSpelDbContext db, ClosingPriceService closin
     // Visning
     // ---------------------------------------------------------------------------
 
+    /// <summary>true när kupongens alla rader är avgjorda, även om någon match återstår.</summary>
+    public static bool IsSettled(OddsetBetEntity bet) => Settle(bet).Settled;
+
+    private static SettlementResult Settle(OddsetBetEntity bet) =>
+        OddsetSettlement.Settle(bet.Legs.Select(l => (l.Odds, l.Result)).ToList(), SizesOf(bet), bet.StakePerRow);
+
+    private static List<int> SizesOf(OddsetBetEntity bet) =>
+        bet.Sizes.Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToList();
+
     private static OddsetBetDto ToDto(OddsetBetEntity bet, DateTime now)
     {
         var legs = bet.Legs.OrderBy(l => l.Position).ToList();
-        var sizes = bet.Sizes.Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToList();
-        var s = OddsetSettlement.Settle(legs.Select(l => (l.Odds, l.Result)).ToList(), sizes, bet.StakePerRow);
+        var sizes = SizesOf(bet);
+        var s = Settle(bet);
         return new OddsetBetDto(bet.Id, bet.Bookmaker, bet.PlacedAt, bet.StakePerRow, sizes, s.Rows, s.TotalStake,
             s.Settled, s.UndecidedRows, s.PayoutSoFar,
             s.Settled ? s.PayoutSoFar : null, s.Settled ? s.PayoutSoFar - s.TotalStake : null,

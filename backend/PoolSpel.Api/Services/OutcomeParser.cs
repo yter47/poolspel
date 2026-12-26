@@ -80,8 +80,8 @@ public static class OutcomeParser
     }
 
     /// <summary>"Slut", "Slut efter straffläggning" m.fl.</summary>
-    private static bool IsFinished(JsonNode match) =>
-        Text(match["status"])?.StartsWith("Slut", StringComparison.OrdinalIgnoreCase) == true;
+    public static bool IsFinished(JsonNode? match) =>
+        Text(match?["status"])?.StartsWith("Slut", StringComparison.OrdinalIgnoreCase) == true;
 
     private static IEnumerable<JsonNode?> InOrder(JsonNode? events) =>
         (events as JsonArray ?? [])

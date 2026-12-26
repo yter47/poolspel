@@ -7,6 +7,7 @@ import { NavigationEnd, Router, RouterOutlet, RouterLink, RouterLinkActive } fro
 import { MatIconModule, MatIconRegistry } from '@angular/material/icon';
 import { ClockService } from './core/services/clock.service';
 import { HandinResumeComponent } from './shared/handin-resume.component';
+import { TodoComponent } from './shared/todo.component';
 
 interface NavItem {
   path: string;
@@ -16,13 +17,13 @@ interface NavItem {
 }
 
 const PAGES: [string, number][] = [
-  ['/analysis', 380], ['/system', 381], ['/lamna-in', 382], ['/mina-system', 383], ['/oddset/dagbok', 391], ['/oddset', 390],
+  ['/live', 376], ['/analysis', 380], ['/system', 381], ['/lamna-in', 382], ['/mina-system', 383], ['/oddset/dagbok', 391], ['/oddset', 390],
 ];
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [DatePipe, RouterOutlet, RouterLink, RouterLinkActive, MatIconModule, HandinResumeComponent],
+  imports: [DatePipe, RouterOutlet, RouterLink, RouterLinkActive, MatIconModule, HandinResumeComponent, TodoComponent],
   templateUrl: './app.component.html',
 })
 export class AppComponent {

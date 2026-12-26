@@ -96,6 +96,7 @@ builder.Services.AddScoped<NewsCheckService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<RoundSnapshotService>();
 builder.Services.AddScoped<RoundSettlementService>();
+builder.Services.AddScoped<LiveService>();
 builder.Services.AddHostedService<AutomationService>();
 
 // Komprimera API-svar och den byggda frontenden (viktigt på mobilnät)

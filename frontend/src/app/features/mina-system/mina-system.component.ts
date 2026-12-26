@@ -8,6 +8,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { SavedSystemService } from '../../core/services/saved-system.service';
 import { HandinService } from '../../core/services/handin.service';
+import { LiveService } from '../../core/services/live.service';
 import { OutcomeService } from '../../core/services/outcome.service';
 import { SystemOverview, OverviewResponse, RowResult, AccuracyStats, SourceScore } from '../../core/models/saved-system.model';
 import { Outcome } from '../../core/models/outcome.model';
@@ -34,6 +35,7 @@ export class MinaSystemComponent implements OnInit {
   private readonly savedSystemService = inject(SavedSystemService);
   private readonly outcomeService = inject(OutcomeService);
   private readonly handin = inject(HandinService);
+  private readonly live = inject(LiveService);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
 
@@ -214,6 +216,7 @@ export class MinaSystemComponent implements OnInit {
         this.pendingPlayed.delete(id);
         this.handin.playedChanged(id, played);
         this.refreshOverview();
+        this.live.refresh();
       },
       error: () => {
         const current = this.overview?.systems.find(s => s.id === id);
@@ -361,7 +364,7 @@ export class MinaSystemComponent implements OnInit {
     return system.result?.bestRowIndex === row.rowIndex;
   }
 
-  groupedByRound(systems: SystemOverview[]): { roundId: number; drawNumber: string; gameType: string; roundDate: string | null; status: string; systems: SystemOverview[] }[] {
+  groupedByRound(systems: SystemOverview[]): { roundId: number; drawNumber: string; gameType: string; roundDate: string | null; status: string; settled: boolean; systems: SystemOverview[] }[] {
     const map = new Map<number, SystemOverview[]>();
     for (const s of systems) {
       const arr = map.get(s.round.id) ?? [];
@@ -374,6 +377,7 @@ export class MinaSystemComponent implements OnInit {
       gameType: syss[0].round.gameType,
       roundDate: syss[0].round.roundDate,
       status: syss[0].round.status,
+      settled: syss.some(s => s.result !== null),
       systems: syss,
     }));
   }

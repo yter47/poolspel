@@ -1,0 +1,54 @@
+<div class="stack">
+  <section class="page-head">
+    <h1>Kupongen live</h1>
+  </section>
+
+  @if (live.failed) {
+    <p class="banner" role="alert">Ingen kontakt med PoolSpel. {{ live.coupons.length ? 'Det du ser kan vara gammalt.' : '' }}</p>
+  }
+
+  @for (c of live.coupons; track c.systemId) {
+    <section class="tv" [attr.aria-label]="gameLabel(c) + ' ' + c.drawNumber">
+      <p class="who"><span>{{ gameLabel(c) }} {{ c.drawNumber }}</span><span>{{ c.costSek | number:'1.0-0':'sv' }} kr</span></p>
+      <p class="score" aria-live="polite">
+        <strong>{{ c.correctNow }} rätt</strong>
+        <span>@if (done(c)) { alla matcher slut } @else { just nu, högst {{ c.maxPossible }} }</span>
+      </p>
+      <ol>
+        @for (m of c.matches; track m.eventNumber) {
+          <li class="row" [class.blink]="live.changed.has(live.key(c, m))" [class.over]="m.state === 'finished'">
+            <span class="nr">{{ m.eventNumber }}</span>
+            <span class="pair"><span>{{ m.homeTeam }}</span><span>{{ m.awayTeam }}</span></span>
+            <span class="now-score">
+              @if (m.homeScore !== null) { <b>{{ m.homeScore }}-{{ m.awayScore }}</b> }
+              @else if (!note(m) && m.start) { <b class="time">{{ m.start | date:'HH.mm' }}</b> }
+              @if (note(m); as n) { <small>{{ n }}</small> }
+            </span>
+            <span class="signs" role="img" [attr.aria-label]="describe(m)">
+              @for (s of signs; track s) { <b [class]="signClass(m, s)">{{ s }}</b> }
+            </span>
+          </li>
+        }
+      </ol>
+      <p class="key"><span><i class="hit">Rätt</i> <i class="miss">Fel</i> <i class="wait">Ditt tecken</i></span></p>
+      <p class="note">
+        @if (c.stale) {
+          {{ c.fetchedAt ? 'Svenska Spel svarar inte. Ställningen är från ' + (c.fetchedAt | date:'HH.mm') + '.' : 'Ställningen går inte att hämta just nu.' }}
+        } @else if (done(c)) {
+          Utdelningen visas i <a routerLink="/mina-system">Mina system</a> när omgången är rättad.
+        } @else {
+          Hämtad {{ c.fetchedAt | date:'HH.mm' }}. Uppdateras varje minut medan sidan är öppen.
+        }
+      </p>
+    </section>
+  } @empty {
+    @if (live.loaded) {
+      <section class="panel empty">
+        <h3>Ingen kupong igång</h3>
+        <p>Här följer du matcherna när en omgång har stängt. Systemet måste vara markerat som spelat i <a routerLink="/mina-system">Mina system</a>.</p>
+      </section>
+    } @else if (!live.failed) {
+      <p class="loading">Hämtar ställningen…</p>
+    }
+  }
+</div>
