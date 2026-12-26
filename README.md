@@ -142,7 +142,7 @@ Källan har pris på 1X2, dubbelchans, pengarna tillbaka och över/under på mat
 Budgeten styrs i `appsettings.json` under `OddsApi`: `ClosingMonthlyMax` (högst så många krediter per månad)
 och `ClosingReserve` (så många lämnas alltid till egna sökningar).
 
-### Väntat resultat för ett system
+### Beräknat resultat för ett system
 
 Appen visar ett intervall, chansen att gå plus och vad som är kvar utan 13 rätt. Så räknas det:
 
@@ -153,6 +153,9 @@ Appen visar ett intervall, chansen att gå plus och vad som är kvar utan 13 rä
   Sannolikheten per match på kupongen är okrympt.
 - **Medvinnare:** folket delas upp i fem spelartyper, från dem som mest följer favoriterna till dem som sprider ut sig.
 - **Intervallet** täcker normalt prognosfel i omsättningen och att vår bedömning är värd mer eller mindre (0,35–0,9).
+
+Modellen är inte bevisad mot verkliga utfall, så siffrorna är en jämförelse mellan system och inget löfte om plus.
+Extrapengar som Svenska Spel skjuter till själva syns inte i deras API och är inte med.
 
 Siffrorna döljs tills en fjärdedel av den väntade omsättningen är inne. Riskläget Auto räknar ändå på samma prognos.
 En struken match lottas av Svenska Spel och räknas med lottningens chanser, om de är kända.

@@ -139,7 +139,7 @@
       <div class="kpis">
         <div class="kpi hl" matTooltip="Sannolikheten att systemets bästa rad har 13 rätt">
           <span class="kpi-label">Chans 13 rätt</span>
-          <span class="kpi-value lg grad">{{ formatChance(suggestion.metrics.p13) }}</span>
+          <span class="kpi-value grad" [class.lg]="suggestion.metrics.p13 > 1e-6" [class.sm]="suggestion.metrics.p13 <= 1e-6">{{ formatChance(suggestion.metrics.p13) }}</span>
           <span class="kpi-sub">för bästa raden</span>
         </div>
         @if (returnRange; as range) {
@@ -149,11 +149,11 @@
             <span class="kpi-sub">i en omgång</span>
           </div>
           <div class="kpi hl wide">
-            <span class="kpi-label">Väntat resultat i snitt</span>
-            <span class="kpi-value lg" [class.pos]="range.low > 0" [class.neg]="range.high < 0">{{ range.text }}</span>
+            <span class="kpi-label">Beräknat resultat i snitt</span>
+            <span class="kpi-value lg" [class.neg]="range.high < 0">{{ range.text }}</span>
             <span class="kpi-sub">{{ range.back }}</span>
           </div>
-          <div class="kpi" matTooltip="Väntat resultat i snitt om 13 rätt inte räknas med">
+          <div class="kpi" matTooltip="Beräknat resultat i snitt om 13 rätt inte räknas med">
             <span class="kpi-label">Utan 13 rätt</span>
             <span class="kpi-value sm">{{ formatRoi(suggestion.metrics.roiWithoutTop) }}</span>
             <span class="kpi-sub">i snitt på insatsen</span>

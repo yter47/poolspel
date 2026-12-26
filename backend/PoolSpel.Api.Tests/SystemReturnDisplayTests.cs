@@ -129,16 +129,32 @@ public class SystemReturnDisplayTests
         Assert.Equal(12, a.Selections.Count);
         Assert.Equal(1, a.Metrics.MissingMatches);
         Assert.Equal(0, b.Metrics.MissingMatches);
-        Assert.Equal(b.Metrics.P13, a.Metrics.P13);
+        Assert.Equal(b.Metrics.P13, a.Metrics.P13, 12);
         Assert.Equal(b.Metrics.ExpectedRoi, a.Metrics.ExpectedRoi);
         Assert.True(a.Metrics.ExpectedReturnByDivision!["13"] > 0);
     }
 
     [Fact]
-    public void Announced_jackpot_and_rollover_are_not_added_together()
+    public void Announced_jackpot_is_the_whole_pot_and_never_added_to_the_rollover()
     {
-        var draw = new Draw("1", "stryktipset", DateTime.UtcNow, 0, [], Turnover: 10_000_000, JackpotAmount: 5_000_000);
-        Assert.Equal(5_000_000, SystemEvaluator.FromDraw(draw, NoConfig, new(10_000_000, 25_000_000, 4_900_000, 0.28))!.JackpotAmount);
+        // Stryktipset 4977: potten för 13 rätt var 34 miljoner, varav 21,4 utöver omsättningens egen del
+        double Extra(decimal jackpot, double rollover) => SystemEvaluator.FromDraw(
+            new Draw("1", "stryktipset", DateTime.UtcNow, 0, [], Turnover: 48_400_000, JackpotAmount: jackpot),
+            NoConfig, new(48_400_000, 25_000_000, rollover, 0.28))!.JackpotAmount;
+
+        Assert.Equal(34_000_000 - 48_400_000 * 0.65 * 0.40, Extra(34_000_000, 5_000_000), 3);
+        Assert.Equal(5_000_000, Extra(10_000_000, 5_000_000));
+        Assert.Equal(5_000_000, Extra(0, 5_000_000));
+    }
+
+    [Theory]
+    [InlineData(0.3366)]   // ungefär 1 på 1,4 miljoner
+    [InlineData(0.05)]
+    public void Tiny_chance_of_13_is_not_rounded_away(double p)
+    {
+        var matches = Enumerable.Repeat(new MatchInput([p, (1 - p) / 2, (1 - p) / 2], [0.4, 0.3, 0.3]), 13).ToList();
+        var p13 = new SystemEvaluator().Evaluate(matches, Enumerable.Repeat(1, 13).ToArray(), null).P13;
+        Assert.Equal(1, p13 / Math.Pow(p, 13), 9);
     }
 }
 

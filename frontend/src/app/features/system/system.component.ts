@@ -146,11 +146,11 @@ export class SystemComponent implements OnInit {
     if (!m) return null;
     if (m.returnNote === 'early' && m.turnoverSek) {
       const share = Math.floor(100 * (m.currentTurnoverSek ?? 0) / m.turnoverSek);
-      return `Väntat resultat visas när ungefär en fjärdedel av den väntade omsättningen, ${millions(m.turnoverSek)}, är inne. `
+      return `Beräknat resultat visas när ungefär en fjärdedel av den väntade omsättningen, ${millions(m.turnoverSek)}, är inne. `
         + `Nu är det ${share} %, och folkets fördelning hinner ändras mycket till spelstopp.`;
     }
     if (m.returnNote === 'no-history') {
-      return 'Väntat resultat visas inte, eftersom omsättningen i tidigare omgångar inte gick att hämta.';
+      return 'Beräknat resultat visas inte, eftersom omsättningen i tidigare omgångar inte gick att hämta.';
     }
     if (!this.returnRange || !m.turnoverSek) return null;
 
@@ -158,7 +158,7 @@ export class SystemComponent implements OnInit {
       ? ' Förra omgången är inte avgjord, så en eventuell rullpott är inte med.'
       : m.rolloverSek > 0 ? ` ${millions(m.rolloverSek)} från förra omgången ligger i potten för 13 rätt.` : '';
     return `Räknat på ${millions(m.turnoverSek)} i omsättning vid spelstopp.${rollover} `
-      + 'Intervallet visar hur osäker beräkningen är. De flesta omgångar slutar ändå med förlust.';
+      + 'Intervallet visar hur osäker beräkningen är. Den är inte bevisad mot verkliga utfall, och de flesta omgångar slutar med förlust.';
   }
 
   get rowPrice(): number {
@@ -313,6 +313,7 @@ export class SystemComponent implements OnInit {
   formatChance(p: number): string {
     if (p <= 0) return '–';
     if (p >= 0.01) return (p * 100).toFixed(1) + '%';
+    if (p <= 1e-6) return `1 på ${(1e-6 / p).toLocaleString('sv-SE', { maximumFractionDigits: 1 })} milj`;
     return `1 på ${Math.round(1 / p).toLocaleString('sv-SE')}`;
   }
 

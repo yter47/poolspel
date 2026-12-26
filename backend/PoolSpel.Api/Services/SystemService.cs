@@ -320,7 +320,7 @@ public class SystemService : ISystemService
                    $"Chans till 13 rätt: {FormatChance(metrics.P13)}, minst 10 rätt: {metrics.P10Plus:P0}.";
 
         if (metrics is { RoiLow: { } low, RoiHigh: { } high, ProfitChance: { } profit })
-            text += $" I snitt {FormatRoi(low)} till {FormatRoi(high)} på insatsen, chans att gå plus {profit:P0}.";
+            text += $" Beräknat snitt {FormatRoi(low)} till {FormatRoi(high)} på insatsen, chans att gå plus {profit:P0}.";
 
         return text;
     }
@@ -333,5 +333,5 @@ public class SystemService : ISystemService
     }
 
     private static string FormatChance(double p) =>
-        p <= 0 ? "0" : p >= 0.01 ? $"{p:P1}" : $"1 på {Math.Round(1 / p):N0}";
+        p <= 0 ? "0" : p >= 0.01 ? $"{p:P1}" : p > 1e-6 ? $"1 på {Math.Round(1 / p):N0}" : $"1 på {1e-6 / p:0.#} miljoner";
 }

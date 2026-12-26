@@ -79,7 +79,7 @@ public class SystemEvaluator : ISystemEvaluator
         double cost = rows * (pool?.RowPrice ?? 1.0);
 
         var metrics = new SystemMetrics(
-            P13: Math.Round(dist[n], 6),
+            P13: dist[n],   // avrundas först vid visning, 1 på 5 miljoner får inte bli 0
             P12Plus: Math.Round(ProbabilityMath.AtLeast(dist, n - 1), 5),
             P11Plus: Math.Round(ProbabilityMath.AtLeast(dist, n - 2), 5),
             P10Plus: Math.Round(ProbabilityMath.AtLeast(dist, n - 3), 5),
@@ -288,6 +288,14 @@ public class SystemEvaluator : ISystemEvaluator
     // Konfiguration
     // -------------------------------------------------------------------------
 
+    /// <summary>
+    /// Pengar i potten för 13 rätt utöver omsättningens egen del. Svenska Spels jackpotbelopp har varit tomt i alla
+    /// svar vi sett, så det är inte känt om det är hela potten eller bara tillägget. Det läses som hela potten,
+    /// eftersom motsatsen skulle kunna räkna samma pengar två gånger. Rullpotten ingår också i den.
+    /// </summary>
+    private static double ExtraMoney(double jackpot, double turnover, PayoutRules rules, double rollover) =>
+        Math.Max(rollover, jackpot - turnover * rules.ReturnRate * rules.DivisionShares[rules.DivisionShares.Keys.Max()]);
+
     /// <summary>Bygger potten för en omgång.</summary>
     /// <param name="forecast">Väntad omsättning och rullpott. Utan dem räknas potten på omsättningen just nu.</param>
     public static PoolContext? FromDraw(Draw draw, IConfiguration configuration, PoolForecast? forecast = null)
@@ -300,8 +308,7 @@ public class SystemEvaluator : ISystemEvaluator
             Turnover: turnover,
             RowPrice: (double)draw.RowPrice,
             ReturnRate: rules.ReturnRate,
-            // En utannonserad jackpot är i regel rullpotten, så de får inte räknas två gånger
-            JackpotAmount: Math.Max((double)draw.JackpotAmount, forecast?.Rollover ?? 0),
+            JackpotAmount: ExtraMoney((double)draw.JackpotAmount, turnover, rules, forecast?.Rollover ?? 0),
             DivisionShares: rules.DivisionShares,
             MinPayoutSek: rules.MinPayoutSek,
             Crowd: CrowdModel.Fitted,
