@@ -16,6 +16,8 @@ namespace PoolSpel.Api.Services;
 ///   4. Claude   – får justera högst ±MaxClaudeAdjustmentPp procentenheter per utfall,
 ///                 bara när det finns information modellerna missar. Claude ser INTE
 ///                 folkets fördelning, så den kan inte räknas in två gånger.
+///                 Avstängt som standard (Model:UseClaudeInPool): underlaget innehåller
+///                 varken skador eller nyheter, så justeringen blir en gissning.
 ///
 /// Värdet räknas sist: kvot = p / folkets andel.
 /// Om Claude saknas eller fallerar fortsätter analysen utan justering.
@@ -47,7 +49,7 @@ public class AnalysisService : IAnalysisService
         _marketWeight = configuration.GetValue("Model:MarketWeight", 1.0);
         _poissonWeight = configuration.GetValue("Model:PoissonWeight", 0.0);
         _maxAdjustmentPp = configuration.GetValue("Model:MaxClaudeAdjustmentPp", 5.0);
-        _useClaude = configuration.GetValue("Model:UseClaude", true);
+        _useClaude = configuration.GetValue("Model:UseClaude", true) && configuration.GetValue("Model:UseClaudeInPool", false);
     }
 
     /// <inheritdoc />

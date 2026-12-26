@@ -57,8 +57,6 @@ export interface GameDraft {
   optimizing: boolean;
   /** Ett anrop vars svar aldrig kom fram, t.ex. för att appen laddades om. */
   interrupted: PaidRequest | null;
-  /** När servern senast väntas ha gjort en ny Claude-analys för omgången (ms). */
-  claudeAt: number | null;
   /** Numret på en tidigare omgång vars utkast inte visas längre. */
   droppedRound: string | null;
 }

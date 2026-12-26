@@ -41,6 +41,24 @@ public class NewsCheckTests
             Assert.Contains(bets[i].Label, Assert.Single(lines, l => l.Contains($"Spel b{i + 1}:")));
     }
 
+    [Fact]
+    public void Prompts_say_when_the_price_was_fetched_and_name_the_match_in_both_steps()
+    {
+        List<NewsCheckBet> bets = [Bet(1, "a") with { SharpUpdated = Now }, Bet(2, "b") with { SharpProbability = null }];
+
+        var research = NewsCheckService.ResearchPrompt(bets);
+        Assert.Contains("priset hämtat 2026-12-20 12:00 UTC", research);
+        Assert.Contains("inget börspris", research);
+        Assert.Contains("b2 | Getafe – Levante | Fulltid – X – Oavgjort", NewsCheckService.ConvertPrompt(bets, "anteckning"));
+    }
+
+    [Fact]
+    public void No_source_is_not_the_same_as_ok_or_unchecked()
+    {
+        const string json = """{"verdicts":[{"id":"b1","verdict":"no-source","reason":"Ingen källa om matchen.","source":""}]}""";
+        Assert.Equal("no-source", Assert.Single(NewsCheckService.Parse(json, [Bet(1, "a")], Now)).Verdict);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("inte json")]

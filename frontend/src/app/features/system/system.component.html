@@ -98,19 +98,11 @@
       }
     </div>
 
-    <p class="hint" id="claude-cost">
-      @if (drafts.claudeLikelyCached(selectedGame)) {
-        Optimeringen återanvänder normalt Claude-analysen från den senaste halvtimmen.
-      } @else {
-        Optimeringen gör en ny Claude-analys, som kostar pengar. Den återanvänds sedan i ungefär en halvtimme.
-      }
-    </p>
-
     <div class="cta-row">
       @if (overrideCount > 0) {
         <span class="tag ai"><mat-icon>lock</mat-icon>{{ overrideCount }} {{ overrideCount === 1 ? 'låst match' : 'låsta matcher' }}</span>
       }
-      <button class="btn btn-primary btn-cta" (click)="optimize()" [disabled]="loading" aria-describedby="claude-cost">
+      <button class="btn btn-primary btn-cta" (click)="optimize()" [disabled]="loading">
         <mat-icon>{{ loading ? 'hourglass_top' : 'auto_awesome' }}</mat-icon>
         {{ loading ? 'Optimerar…' : suggestion ? 'Optimera igen' : 'Optimera system' }}
       </button>

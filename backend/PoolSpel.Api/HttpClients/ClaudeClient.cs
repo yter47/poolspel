@@ -72,7 +72,7 @@ public class ClaudeClient
                 Fallbacks = new Default(),
                 System = system,
                 OutputConfig = new BetaOutputConfig { Effort = Effort.Medium },
-                Tools = [new BetaToolUnion(new BetaWebSearchTool20260318 { MaxUses = maxSearches })],
+                Tools = [new BetaToolUnion(new BetaWebSearchTool20260318 { MaxUses = Math.Max(1, maxSearches - searches) })],
                 Container = container,
                 Messages = messages,
             }, cancellationToken);
@@ -93,6 +93,8 @@ public class ClaudeClient
             foreach (var t in response.Content.Select(b => b.Value).OfType<BetaTextBlock>())
                 text.Append(t.Text);
 
+            if (response.StopReason == "max_tokens")
+                _logger.LogWarning("Nyhetskollens svar blev avklippt. Spel som saknas visas som ej kollade");
             if (response.StopReason != "pause_turn") break;
             messages.Add(new BetaAssistantMessageParam
             {
@@ -143,6 +145,9 @@ public class ClaudeClient
             _logger.LogWarning("Claude avböjde förfrågan (kategori: {Category})", response.StopDetails?.Category);
             return (null, inTokens, response.Usage.OutputTokens);
         }
+
+        if (response.StopReason == "max_tokens")
+            throw new InvalidOperationException("Claudes svar blev avklippt, så JSON-texten är ofullständig.");
 
         var text = string.Concat(response.Content.Select(b => b.Value).OfType<BetaTextBlock>().Select(t => t.Text));
         _logger.LogDebug("Claude ({Model}) svarade med {Length} tecken", response.Model, text.Length);

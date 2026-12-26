@@ -5,8 +5,7 @@
       <p class="eyebrow">Värdeanalys</p>
       <h1>Var finns värdet?</h1>
       <p class="lead">
-        Oddsen utan marginal vägs ihop med en Dixon-Coles-modell och en begränsad Claude-justering,
-        och jämförs sedan med hur folket har spelat.
+        Oddsen utan marginal ger chanserna, som sedan jämförs med hur folket har spelat.
       </p>
     </div>
   </section>
@@ -24,11 +23,7 @@
       <div class="confirm" role="group" aria-label="Göra en ny analys?">
         <p>
           Det finns redan en analys från {{ kept.at | date:'EEE d MMM, HH:mm':'':'sv' }}.
-          @if (drafts.claudeLikelyCached(selectedGame)) {
-            Claudes svar är nyare än en halvtimme och återanvänds normalt, så det blir främst nya odds.
-          } @else {
-            En ny kostar pengar hos Claude.
-          }
+          En ny räknar med de senaste oddsen och folkets spel just nu.
         </p>
         <button type="button" class="btn btn-ghost btn-sm" (click)="analyze()">Gör en ny analys</button>
         <button type="button" class="btn btn-ghost btn-sm" data-first (click)="cancelConfirm()">Behåll den som finns</button>
@@ -229,8 +224,8 @@
       <div class="empty-icon"><mat-icon>insights</mat-icon></div>
       <h3>{{ draft.noDrawMessage ? 'Ingen öppen omgång' : 'Ingen analys ännu' }}</h3>
       <p>{{ draft.noDrawMessage }}</p>
-      <p>Tryck på <strong>Analysera omgång</strong>. Oddsens marginal räknas bort, en Dixon-Coles-modell körs på
-        statistik från API-Football och Claude justerar där underlaget motiverar det.</p>
+      <p>Tryck på <strong>Analysera omgång</strong>. Oddsens marginal räknas bort och chanserna
+        jämförs med folkets spel.</p>
     </section>
   }
 

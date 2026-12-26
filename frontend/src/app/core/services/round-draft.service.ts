@@ -17,8 +17,6 @@ export const MAX_ROWS = 20000;
 
 /** Efter så här lång tid har oddsen och folkets spel ofta hunnit röra sig. */
 export const OLD_AFTER_MS = 3 * 60 * 60_000;
-/** Servern återanvänder Claudes svar så här länge (ClaudeCacheDuration i AnalysisService.cs). */
-const CLAUDE_CACHE_MS = 30 * 60_000;
 /** Svarar inte servern på så här länge visas det sparade utkastet ändå. */
 const FALLBACK_MS = 6000;
 /** Kontrollera omgången igen när appen kommer fram efter en längre paus. */
@@ -27,7 +25,7 @@ const RECHECK_MS = 5 * 60_000;
 const SIGNS = ['1', 'X', '2'];
 const GAME_KEY = 'poolspel.spel';
 
-type Part = 'omgang' | 'analys' | 'val' | 'system' | 'pagar' | 'claude';
+type Part = 'omgang' | 'analys' | 'val' | 'system' | 'pagar';
 const partKey = (game: GameType, part: Part) => `poolspel.utkast.${game}.${part}`;
 
 /** Omgången bytte mellan att användaren tryckte och att servern svarade. */
@@ -48,7 +46,7 @@ const defaultChoices = (): DraftChoices => ({ locks: {}, maxRows: 96, riskMode: 
 const emptyDraft = (): GameDraft => ({
   draw: null, roundId: null, unverified: false, checking: false, noDrawMessage: null,
   analysis: null, choices: defaultChoices(), system: null,
-  analyzing: false, optimizing: false, interrupted: null, claudeAt: null, droppedRound: null,
+  analyzing: false, optimizing: false, interrupted: null, droppedRound: null,
 });
 
 /**
@@ -198,20 +196,7 @@ export class RoundDraftService {
     for (const part of ['analys', 'val', 'system', 'pagar'] as const) this.store.remove(partKey(game, part));
   }
 
-  // --- Anrop som kan kosta pengar ---------------------------------------
-
-  /** Väntas servern återanvända Claudes svar, så att ett nytt anrop inte kostar något? */
-  claudeLikelyCached(game: GameType): boolean {
-    const at = this.drafts[game].claudeAt;
-    return at !== null && Date.now() - at < CLAUDE_CACHE_MS;
-  }
-
-  /** Ett återanvänt svar förlänger inte serverns tid, så tiden räknas från det första. */
-  private noteClaudeUse(game: GameType): void {
-    if (this.claudeLikelyCached(game)) return;
-    this.drafts[game].claudeAt = Date.now();
-    this.write(game, 'claude', this.drafts[game].claudeAt);
-  }
+  // --- Analys och optimering ---------------------------------------------
 
   /**
    * Analyserar omgången. Den tidigare analysen ligger kvar tills en ny har kommit, och även om
@@ -229,7 +214,6 @@ export class RoundDraftService {
       }),
       switchMap(result => this.ensureRound(game, result.analyses).pipe(map(() => result))),
       map(result => {
-        if (result.claudeStatus === 'ok') this.noteClaudeUse(game);
         const failed = !['ok', 'off'].includes(result.claudeStatus);
         const kept = failed && draft.analysis?.claudeStatus === 'ok';
         if (!kept) this.keepAnalysis(game, { ...result, at: Date.now() });
@@ -264,7 +248,6 @@ export class RoundDraftService {
         // Låsningarna gällde matcherna i omgången som var aktuell när anropet gick iväg
         if (draft.draw?.drawNumber !== sentFor) throw new RoundChangedError();
         const at = Date.now();
-        if (result.analyses.some(a => a.claudeAdjustment !== null)) this.noteClaudeUse(game);
         draft.system = {
           uid: `${game}-${sentFor}-${at.toString(36)}`,
           round: this.roundRef(game)!,
@@ -335,13 +318,11 @@ export class RoundDraftService {
       draft.system = Array.isArray(system?.suggestion?.selections) && typeof system?.uid === 'string' && system.round
         ? system : null;
       draft.choices = readChoices(this.readPart(game, 'val', draw.drawNumber), draw);
-      const claudeAt = this.readPart(game, 'claude', draw.drawNumber);
-      draft.claudeAt = typeof claudeAt === 'number' ? claudeAt : null;
       draft.interrupted = !draft.analyzing && !draft.optimizing && (pending === 'analysis' || pending === 'system')
         ? pending : null;
 
       // Rensa det som hör till en annan omgång, så att det aldrig kan dyka upp igen
-      for (const part of ['analys', 'val', 'system', 'pagar', 'claude'] as const) {
+      for (const part of ['analys', 'val', 'system', 'pagar'] as const) {
         const raw = this.store.read(partKey(game, part)) as { drawNumber?: unknown } | null;
         if (raw && raw.drawNumber !== draw.drawNumber) this.store.remove(partKey(game, part));
       }

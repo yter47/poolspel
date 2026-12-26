@@ -562,6 +562,7 @@ export class OddsetComponent implements OnInit {
       case 'ok': return { text: 'OK', icon: 'check_circle', cls: 'good' };
       case 'warning': return { text: 'Varning', icon: 'warning', cls: 'warn' };
       case 'avoid': return { text: 'Avstå', icon: 'block', cls: 'bad' };
+      case 'no-source': return { text: 'Ingen källa', icon: 'help', cls: '' };
       default: return { text: 'Ej kollad', icon: 'help', cls: '' };
     }
   }

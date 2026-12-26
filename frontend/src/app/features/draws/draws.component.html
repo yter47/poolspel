@@ -105,9 +105,7 @@
               <span>Ge mig ett förslag</span><span>max {{ draft.choices.maxRows * (draw.rowPrice || 1) | number:'1.0-0':'sv' }} kr</span>
             </button>
             <p class="note" id="suggest-note">
-              {{ drafts.claudeLikelyCached(selectedGame)
-                ? 'Använder normalt Claude-analysen från den senaste halvtimmen.'
-                : 'Gör en ny Claude-analys, som kostar pengar.' }}
+              Räknar på oddsen och folkets spel just nu.
               <a routerLink="/system">Ändra insats och risk</a>
             </p>
           }

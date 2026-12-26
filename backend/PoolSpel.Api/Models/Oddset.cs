@@ -11,9 +11,11 @@ public record OddsetLeague(string Path, string Name, string Country, int EventCo
 /// <summary>Ett plusspel som Claude ska nyhetskolla.</summary>
 public record NewsCheckBet(
     long EventId, string SelectionId, string HomeTeam, string AwayTeam, string League, DateTime Start,
-    string Market, string Label, double Odds, double Probability, double? SharpProbability, double Ev);
+    string Market, string Label, double Odds, double Probability, double? SharpProbability, double Ev,
+    DateTime? SharpUpdated = null);
 
-/// <summary>Claudes bedömning av ett spel: "ok", "warning", "avoid" eller "unknown" (hann inte kollas).</summary>
+/// <summary>Claudes bedömning av ett spel: "ok", "warning", "avoid", "no-source" (ingen aktuell källa hittades)
+/// eller "unknown" (hann inte kollas).</summary>
 public record NewsVerdict(long EventId, string SelectionId, string Verdict, string Reason, string? Source, DateTime CheckedAt);
 
 public record NewsCheckResult(
@@ -77,7 +79,7 @@ public record OddsetSelection(
 public record OddsetPick(
     OddsetSelection Selection,
     string Source,          // "claude" eller "model"
-    double Probability,     // Claudes bedömning (begränsad nära vår), annars vår
+    double Probability,     // vår bedömning, även när Claude valde spelet
     double Ev,
     string Confidence,      // "high" | "medium" | "low"
     string Reasoning);

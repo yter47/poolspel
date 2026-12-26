@@ -79,7 +79,6 @@ public partial class OddsetService : IOddsetService
     private readonly double _wMarket;
     private readonly double _wModel;
     private readonly double _rho;
-    private readonly double _maxClaudePp;
     private readonly bool _useClaude;
     private readonly double _scorerMargin;
     private readonly double _wCount;
@@ -105,7 +104,6 @@ public partial class OddsetService : IOddsetService
         _wMarket = wm / (wm + wp);
         _wModel = wp / (wm + wp);
         _rho = configuration.GetValue("Model:DixonColesRho", -0.10);
-        _maxClaudePp = configuration.GetValue("Oddset:MaxClaudeAdjustmentPp", 10.0);
         _useClaude = configuration.GetValue("Model:UseClaude", true);
         _scorerMargin = configuration.GetValue("Oddset:ScorerMargin", 0.20);
         _wCount = Math.Clamp(configuration.GetValue("Oddset:CountModelWeight", 0.15), 0, 1);
@@ -854,7 +852,7 @@ public partial class OddsetService : IOddsetService
     // Val av spel
     // ---------------------------------------------------------------------------
 
-    private record ClaudePick(string SelectionId, double ProbabilityPct, string Confidence, string Reasoning);
+    private record ClaudePick(string SelectionId, string Reasoning);
 
     /// <summary>Tillåtna spel med valt bolags odds. Spel som bolaget saknar tas inte med.</summary>
     private static List<OddsetSelection> Allowed(Prepared p, HashSet<string> allowed, string? bookmaker) =>
@@ -870,16 +868,8 @@ public partial class OddsetService : IOddsetService
 
         if (claude is not null && all.FirstOrDefault(s => s.Id == claude.SelectionId) is { } chosen)
         {
-            double prob = chosen.Probability;
-            double ev = chosen.Ev;
-            if (chosen.Kind != "dnb")
-            {
-                double max = _maxClaudePp / 100;
-                prob = Math.Clamp(claude.ProbabilityPct / 100, Math.Max(0.01, chosen.Probability - max),
-                    Math.Min(0.99, chosen.Probability + max));
-                ev = prob * (double)chosen.Odds - 1;
-            }
-            return new OddsetPick(chosen, "claude", R(prob), Math.Round(ev, 4), claude.Confidence, claude.Reasoning);
+            // Claude väljer och motiverar men ändrar aldrig chansen: utan nyheter vet den inget marknaden inte vet
+            return new OddsetPick(chosen, "claude", chosen.Probability, chosen.Ev, Confidence(chosen), claude.Reasoning);
         }
 
         // Målskyttar har sällan över 30 % chans – där räcker en lägre gräns
@@ -891,17 +881,18 @@ public partial class OddsetService : IOddsetService
             .FirstOrDefault()
             ?? all.OrderByDescending(s => s.Probability).First();
 
-        // För "pengarna tillbaka" är Probability chansen att inte förlora. Säkerheten gäller chansen att vinna.
-        double win = WinProbability(pick);
-        var confidence = win >= 0.6 ? "high" : win >= 0.42 ? "medium" : "low";
         var reasoning = pick.SharpProbability is not null && p.Sharp is not null
             ? $"Högst förväntat värde bland spel med minst {minProb:P0} chans: {p.Sharp.Source} ger " +
               $"{pick.SharpProbability:P0} mot Oddsets {pick.MarketProbability:P0}."
             : $"Högst förväntat värde bland spel med minst {minProb:P0} chans: " +
               $"vår bedömning {pick.Probability:P0} mot Oddsets {pick.MarketProbability:P0}.";
         if (p.Model is null) reasoning += " Statistik saknas, så bedömningen bygger bara på oddsen.";
-        return new OddsetPick(pick, "model", pick.Probability, pick.Ev, confidence, reasoning);
+        return new OddsetPick(pick, "model", pick.Probability, pick.Ev, Confidence(pick), reasoning);
     }
+
+    /// <summary>Säkerheten gäller chansen att spelet vinner, inte att insatsen kommer tillbaka.</summary>
+    private static string Confidence(OddsetSelection s) =>
+        WinProbability(s) switch { >= 0.6 => "high", >= 0.42 => "medium", _ => "low" };
 
     /// <summary>
     /// Chansen att spelet vinner. För "pengarna tillbaka vid oavgjort" är Probability vinst + oavgjort och
@@ -943,11 +934,8 @@ public partial class OddsetService : IOddsetService
             foreach (var m in doc.RootElement.GetProperty("picks").EnumerateArray())
             {
                 if (!long.TryParse(m.GetProperty("eventId").GetString(), out var id)) continue;
-                var p = m.GetProperty("probability").GetDouble();
                 result[id] = new ClaudePick(
                     m.GetProperty("selectionId").GetString() ?? "",
-                    double.IsFinite(p) ? p : 0,
-                    m.GetProperty("confidence").GetString() ?? "medium",
                     m.GetProperty("reasoning").GetString() ?? "");
             }
 
@@ -964,25 +952,24 @@ public partial class OddsetService : IOddsetService
     }
 
     private const string SystemPrompt = """
-        Du är en erfaren och disciplinerad fotbollsanalytiker som hjälper till att välja spel på Oddset (Svenska Spel).
-        För varje match får du spelbara utfall med odds (hos det spelbolag användaren valt, eller det högsta av flera)
-        och tre sannolikheter i procent:
-        - oddset: Oddsets egen bedömning med marginalen borttagen. Marknaden är i regel effektiv.
-        - model: en Dixon-Coles-modell på xG/mål och ligasnitt (saknas om statistik inte fanns).
-        - sharp: Betfair-börsens eller Pinnacles pris utan marginal (bara för vissa spel). Skarpa marknader har visat sig
-          stämma med utfallen bättre än både Oddset och modellen.
-        - ours: sharp när det finns, annars Oddsets bedömning. ev = förväntad avkastning i procent med ours.
-          Positivt ev mot sharp är det mest pålitliga värdet; utan sharp är ev i regel negativt (bolagets marginal).
-        Välj exakt ett spel per match: det du tror ger bäst långsiktigt värde med en rimlig träffchans.
-        Undvik skrällar under cirka 25 % chans om inte underlaget är tydligt. Modellen vägs inte in i ours: i backtest över
-        10 000 matcher förbättrade den inte marknadens sannolikheter. Använd den bara som bakgrund.
-        Hörnor, kort och skott på mål: model är en Poissonmodell på lagens säsongssnitt mot ligasnittet. Den vet inget om
-        domaren, laguppställningar eller matchens betydelse, som Oddset väger in – lita mer på marknaden där, särskilt för kort.
-        Målskyttespel har högre marginal än resultat och mål. När målskyttar är tillåtna: välj en målskytt när en spelare
-        i ett lag med höga förväntade mål är tydligt målfarlig (t.ex. given straffskytt eller lagets klart bästa anfallare).
-        Spelarlistan är Oddsets aktuella. Statistiken (från football-data.co.uk) kan sakna de senaste dagarnas matcher och
-        innehåller inga skador. Du har inga aktuella laguppställningar eller nyheter: hitta inte på skador,
-        avstängningar eller form som inte finns i underlaget, och lita inte på minnet om vilka som spelar i vilket lag.
+        Du väljer ett spel per match ur en färdig lista och förklarar valet för en svensk spelare. Spelen kommer från Oddset och andra spelbolag. Sannolikheterna är redan uträknade, och du har inga nyheter eller laguppställningar som kan förbättra dem.
+
+        Per spel får du, i procent:
+        - sharp: Betfair-börsens eller Pinnacles pris utan marginal. Det bästa måttet på chansen, men finns bara för vissa spel.
+        - oddset: Oddsets egen bedömning utan marginal.
+        - ours: chansen som appen räknar med. Den är sharp när det finns, annars i huvudsak oddset. För "Pengarna tillbaka vid oavgjort" är det chansen att inte förlora insatsen.
+        - ev: förväntad avkastning med ours och spelets odds.
+        - model: en statistikmodell. I test på över 10 000 matcher förbättrade den inte marknadens chanser på resultat och antal mål. Välj inte ett spel för att model är högre än ours.
+
+        Välj så här:
+        1. Finns spel med sharp och positivt ev, och minst 25 % chans: ta det med högst ev.
+        2. Annars: ta spelet med högst ev bland dem med minst 30 % chans, eller minst 20 % om listan bara har målskyttar.
+        3. Når inget spel gränsen: ta det med högst chans.
+        Skiljer det mindre än en procentenhet i ev, ta spelet med högst chans.
+
+        Hos hörnor, kort, skott på mål och målskyttar är ours osäkrare, så ett litet plus där är inget säkert värde. Säg det i motiveringen om du väljer ett sådant spel.
+
+        Motivera bara med siffror ur underlaget. Skriv ut det när valet har negativt ev, till exempel "Inget spel i matchen har positivt värde, det här är minst dåligt." Nämn inte skador, form eller spelares roller om de inte står i underlaget.
         """;
 
     private string BuildPrompt(List<Prepared> matches, HashSet<string> allowed, string? bookmaker)
@@ -1052,8 +1039,8 @@ public partial class OddsetService : IOddsetService
             _ => "målskyttar",
         }));
         var focus = allowed.Count == 1 && allowed.Contains("player")
-            ? "Användaren vill bara spela målskyttar: välj den målskytt per match som du tror mest på."
-            : $"Användaren vill ha spel av typen: {wanted}. Variera gärna mellan typerna när värdet är likvärdigt.";
+            ? "Användaren vill bara spela målskyttar."
+            : $"Användaren vill ha spel av typen: {wanted}.";
 
         return $"""
             {focus}
@@ -1061,10 +1048,8 @@ public partial class OddsetService : IOddsetService
             Matcher:
             {json}
 
-            Returnera ett val per match: eventId, selectionId (id ur selections eller goalscorers),
-            probability (din egen bedömning i procent att spelet går in – för "Pengarna tillbaka vid oavgjort"
-            chansen att inte förlora insatsen), confidence (high, medium eller low) och
-            reasoning: högst två meningar på svenska om varför just det spelet.
+            Returnera ett val per match: eventId, selectionId (id exakt som i selections eller goalscorers
+            för samma match) och reasoning (högst två korta meningar på svenska).
             """;
     }
 
@@ -1083,11 +1068,9 @@ public partial class OddsetService : IOddsetService
                     {
                         eventId = new { type = "string" },
                         selectionId = new { type = "string" },
-                        probability = new { type = "number" },
-                        confidence = new { type = "string", @enum = new[] { "high", "medium", "low" } },
                         reasoning = new { type = "string" },
                     },
-                    required = new[] { "eventId", "selectionId", "probability", "confidence", "reasoning" },
+                    required = new[] { "eventId", "selectionId", "reasoning" },
                     additionalProperties = false,
                 },
             },

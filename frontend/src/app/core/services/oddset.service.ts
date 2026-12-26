@@ -100,9 +100,7 @@ export class OddsetService {
   legAt(leg: CouponLeg, choice: BookmakerChoice): CouponLeg {
     const s = priced(leg.selection, choice);
     if (!s) return { ...leg, missing: true };
-    // Claudes egen chans räknas om med bolagets odds. Vid "pengarna tillbaka" används alltid vår bedömning.
-    const ev = leg.fromClaude && s.kind !== 'dnb' ? leg.probability * s.odds - 1 : s.ev;
-    return { ...leg, selection: s, ev, missing: false };
+    return { ...leg, selection: s, ev: s.ev, missing: false };
   }
 
   getLeagues(): Observable<OddsetLeague[]> {
@@ -175,7 +173,7 @@ export class OddsetService {
       bets: bets.map(({ analysis: a, selection: s }) => ({
         eventId: a.eventId, selectionId: s.id, homeTeam: a.homeTeam, awayTeam: a.awayTeam, league: a.league,
         start: a.start, market: s.market, label: s.label, odds: s.odds, probability: s.probability,
-        sharpProbability: s.sharpProbability ?? null, ev: s.ev,
+        sharpProbability: s.sharpProbability ?? null, ev: s.ev, sharpUpdated: s.sharpUpdated ?? a.sharpUpdated ?? null,
       })),
     };
     return this.http.post<NewsCheckResult>('/api/oddset/news-check', body).pipe(tap(r => {
@@ -207,7 +205,7 @@ export class OddsetService {
     return true;
   }
 
-  /** Byter spel i en match. Claudes bedömning gäller bara Claudes eget val. */
+  /** Byter spel i en match. */
   choose(a: OddsetMatchAnalysis, s: OddsetSelection): void {
     const isPick = a.pick?.selection.id === s.id;
     this.legs.set(a.eventId, {

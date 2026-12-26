@@ -38,9 +38,7 @@ import { ago } from './time-text';
     @if (draft.interrupted === kind) {
       <div class="banner" role="status">
         <mat-icon aria-hidden="true">sync_problem</mat-icon>
-        <span class="grow">{{ kind === 'analysis' ? 'Analysen' : 'Optimeringen' }} avbröts innan svaret kom fram.
-          Servern kan ha hunnit klart. Då kostar ett nytt försök inom ungefär en halvtimme normalt inget extra,
-          annars görs en ny Claude-analys.</span>
+        <span class="grow">{{ kind === 'analysis' ? 'Analysen' : 'Optimeringen' }} avbröts innan svaret kom fram. Försök igen.</span>
         <button type="button" class="chip-btn" (click)="drafts.dismissInterrupted(game)">Okej</button>
       </div>
     }

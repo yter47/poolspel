@@ -14,7 +14,7 @@ export interface OddsetLeague {
 export interface NewsVerdict {
   eventId: number;
   selectionId: string;
-  verdict: 'ok' | 'warning' | 'avoid' | 'unknown';
+  verdict: 'ok' | 'warning' | 'avoid' | 'no-source' | 'unknown';
   reason: string;
   source: string | null;
   checkedAt: string;
