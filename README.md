@@ -121,6 +121,8 @@ Det blir ungefär 30–35 anrop i veckan till Svenska Spel om datorn alltid är 
 
 Tryck på **Jag har lagt kupongen** under en kupong, så sparas den under Oddset → Speldagbok. Välj spelbolag och ändra
 oddsen till dem du faktiskt fick: stängningsvärdet räknas på dem. Resultat fylls i för hand.
+Glömde du spara en kupong lägger du in den med **Lägg in ett spel i efterhand** i Speldagboken. Den räknas i netto
+men inte i stängningsvärdet, eftersom det inte finns något pris att jämföra med.
 
 Stängningsvärdet är oddset du tog delat med börsens rättvisa odds strax före avspark, minus 1. Priset hämtas
 automatiskt cirka 7 minuter före avspark, om backend är igång, och bara för ligor med öppna sparade spel (2 krediter

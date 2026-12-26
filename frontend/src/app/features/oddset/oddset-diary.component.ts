@@ -10,6 +10,7 @@ import { bookmakerLabel } from '../../core/services/bookmaker';
 import { sizeLabel } from '../../core/services/oddset-coupon';
 import { OddsetDiaryService, parseDecimal } from '../../core/services/oddset-diary.service';
 import { BookmakerFieldComponent } from './bookmaker-field.component';
+import { OddsetManualComponent } from './oddset-manual.component';
 import { OddsetNavComponent } from './oddset-nav.component';
 
 const SETTLED_PAGE = 20;
@@ -30,7 +31,7 @@ interface EditState {
   standalone: true,
   imports: [
     DatePipe, NgTemplateOutlet, FormsModule, MatIconModule, MatProgressSpinnerModule, MatSnackBarModule, OddsetNavComponent,
-    BookmakerFieldComponent,
+    BookmakerFieldComponent, OddsetManualComponent,
   ],
   templateUrl: './oddset-diary.component.html',
   styleUrl: './oddset-diary.component.scss',
@@ -80,6 +81,17 @@ export class OddsetDiaryComponent implements OnInit {
         this.failed = true;
       },
     });
+  }
+
+  isManual(b: DiaryBet): boolean {
+    return b.legs.some(l => l.kind === 'manual');
+  }
+
+  /** Visar den nya kupongen utfälld, även om den redan är avgjord. */
+  added(b: DiaryBet): void {
+    this.expanded.add(b.id);
+    this.snackBar.open('Kupongen är sparad i speldagboken.', 'Stäng', { duration: 4000 });
+    this.load();
   }
 
   get open(): DiaryBet[] {
@@ -235,6 +247,8 @@ export class OddsetDiaryComponent implements OnInit {
         return l.closingFairOdds === null
           ? 'Stängningspriset hämtas strax före avspark, om datorn är på då.'
           : `Senaste pris ${price}. Ett nytt hämtas strax före avspark, om datorn är på då.`;
+      case 'manual':
+        return '';
       case 'no-league':
         return 'Stängningsvärde okänt: börsoddsen täcker inte ligan.';
       case 'no-market':

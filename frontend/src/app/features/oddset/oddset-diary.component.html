@@ -21,11 +21,12 @@
   }
 
   @if (diary; as d) {
+    <app-oddset-manual (saved)="added($event)" />
     @if (d.bets.length === 0) {
       <section class="panel empty">
         <div class="empty-icon"><mat-icon aria-hidden="true">book</mat-icon></div>
         <h3>Inga kuponger sparade</h3>
-        <p>När du har lagt en kupong hos ett spelbolag trycker du på <strong>Jag har lagt kupongen</strong> under kupongen.</p>
+        <p>När du har lagt en kupong hos ett spelbolag trycker du på <strong>Jag har lagt kupongen</strong> under kupongen. Glömde du det kan du lägga in den i efterhand här ovanför.</p>
       </section>
     } @else {
       <section class="panel" aria-labelledby="money-title">
@@ -128,7 +129,8 @@
   <article class="bet-card" [attr.aria-label]="'Kupong lagd ' + (b.placedAt | date:'d MMMM HH:mm':'':'sv')" [attr.aria-busy]="busyId === b.id">
     <div class="d-head">
       <div>
-        <strong>{{ b.placedAt | date:'EEE d MMM HH:mm':'':'sv' }}</strong>
+        <strong>{{ b.placedAt | date:(isManual(b) ? 'EEE d MMM' : 'EEE d MMM HH:mm'):'':'sv' }}</strong>
+        @if (isManual(b)) { <small>Inlagd för hand</small> }
         <small>{{ bookmakerLabel(b.bookmaker) }}</small>
         <small>{{ b.legs.length }} spel, {{ sizesText(b) }}</small>
         <small>{{ b.rows }} {{ b.rows === 1 ? 'rad' : 'rader' }} × {{ kr(b.stakePerRow) }}</small>
@@ -162,16 +164,17 @@
               <div>
                 <span class="d-match">{{ l.homeTeam }} – {{ l.awayTeam }}</span>
                 <span class="d-label">{{ l.label }}</span>
-                <small>{{ l.market }} · {{ l.league }} · {{ l.start | date:'EEE d MMM HH:mm':'':'sv' }}</small>
+                <small>@if (l.kind !== 'manual') { {{ l.market }} · {{ l.league }} · }{{ l.start | date:'EEE d MMM HH:mm':'':'sv' }}</small>
               </div>
               <span class="d-odds">{{ odds(l.odds) }}</span>
             </div>
             <div class="tags">
               <span class="tag" [class.good]="l.result === 'won'" [class.bad]="l.result === 'lost'">{{ resultLabel(l) }}</span>
-              <span class="tag">Chans {{ pct(l.probability) }}</span>
+              @if (l.probability !== null) { <span class="tag">Chans {{ pct(l.probability) }}</span> }
               @if (l.clv !== null) { <span class="tag" [class.good]="sign(l.clv) === 'pos'" [class.bad]="sign(l.clv) === 'neg'">Stängningsvärde {{ signedPct(l.clv) }}</span> }
               @if (l.newsVerdict) { <span class="tag" [class]="newsTag(l).cls"><mat-icon aria-hidden="true">{{ newsTag(l).icon }}</mat-icon>{{ newsTag(l).text }}</span> }
             </div>
+            @if (l.kind !== 'manual') {
             <p class="d-note">
               @if (l.sharpFairOdds !== null) {
                 Rättvist odds när du sparade: {{ odds(l.sharpFairOdds) }} ({{ l.sharpSource }}, {{ l.sharpAt | date:'d MMM HH:mm':'':'sv' }}).
@@ -180,6 +183,7 @@
               }
               {{ closingText(l) }}
             </p>
+            }
             @if (l.newsReason) {
               <p class="d-note">{{ l.newsReason }}
                 @if (isLink(l.newsSource)) { <a [href]="l.newsSource" target="_blank" rel="noopener noreferrer">Källa</a> }

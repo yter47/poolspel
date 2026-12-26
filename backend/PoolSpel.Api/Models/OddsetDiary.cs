@@ -9,6 +9,10 @@ public record SaveOddsetLeg(
     string? SharpKey = null, double? SharpFairOdds = null, string? SharpSource = null, DateTime? SharpAt = null,
     string? NewsVerdict = null, string? NewsReason = null, string? NewsSource = null, DateTime? NewsCheckedAt = null);
 
+/// <summary>Kupong som skrivs in för hand, t.ex. i efterhand. Start är matchens avspark.</summary>
+public record SaveManualBetRequest(string ClientKey, string Bookmaker, decimal StakePerRow, List<int> Sizes, List<SaveManualLeg> Legs);
+public record SaveManualLeg(string HomeTeam, string AwayTeam, string Label, DateTime Start, decimal Odds, string? Result = null);
+
 public record UpdateOddsetBetRequest(string Bookmaker, decimal StakePerRow, List<int> Sizes, List<UpdateOddsetLeg> Legs);
 public record UpdateOddsetLeg(int Id, decimal Odds);
 
@@ -18,7 +22,7 @@ public record SetOddsetResult(int LegId, string? Result);
 
 public record OddsetBetLegDto(
     int Id, long EventId, string HomeTeam, string AwayTeam, string League, DateTime Start,
-    string Market, string Label, string Kind, decimal Odds, double Probability,
+    string Market, string Label, string Kind, decimal Odds, double? Probability,
     double? SharpFairOdds, string? SharpSource, DateTime? SharpAt,
     string? NewsVerdict, string? NewsReason, string? NewsSource, DateTime? NewsCheckedAt,
     string? Result, bool CanRefund,

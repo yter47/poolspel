@@ -35,7 +35,7 @@ public class OddsetDiaryService(PoolSpelDbContext db, ClosingPriceService closin
         if (legs.Any(l => l is null) || legs.Select(l => l.EventId).Distinct().Count() != legs.Count)
             throw new OddsetDiaryException("Kupongen kan bara ha ett spel per match.");
 
-        var bet = new OddsetBetEntity
+        return await AddAsync(new OddsetBetEntity
         {
             ClientKey = key,
             Bookmaker = Bookmaker(request.Bookmaker),
@@ -43,7 +43,36 @@ public class OddsetDiaryService(PoolSpelDbContext db, ClosingPriceService closin
             StakePerRow = Stake(request.StakePerRow),
             Sizes = Sizes(request.Sizes, legs.Count),
             Legs = legs.Select(ToEntity).ToList(),
-        };
+        });
+    }
+
+    /// <summary>Kupong som skrivs in för hand. Resultatet kan följa med direkt.</summary>
+    public async Task<OddsetBetDto> SaveManualAsync(SaveManualBetRequest request)
+    {
+        var key = Required(request.ClientKey, 64, "Kupongens nyckel");
+        if (await FindByKeyAsync(key) is { } existing) return ToDto(existing, Now);
+
+        var legs = request.Legs ?? [];
+        if (legs.Count is < 1 or > OddsetService.MaxEvents || legs.Any(l => l is null))
+            throw new OddsetDiaryException($"En kupong har 1–{OddsetService.MaxEvents} spel.");
+
+        var now = Now;
+        var entities = legs.Select((l, i) => ToManualEntity(l, i, now)).ToList();
+        var firstStart = entities.Min(l => l.Start);
+        return await AddAsync(new OddsetBetEntity
+        {
+            ClientKey = key,
+            Bookmaker = Bookmaker(request.Bookmaker),
+            // När kupongen lades är okänt, men senast vid första avspark
+            PlacedAt = firstStart < now ? firstStart : now,
+            StakePerRow = Stake(request.StakePerRow),
+            Sizes = Sizes(request.Sizes, legs.Count),
+            Legs = entities,
+        });
+    }
+
+    private async Task<OddsetBetDto> AddAsync(OddsetBetEntity bet)
+    {
         db.OddsetBets.Add(bet);
         try
         {
@@ -53,7 +82,7 @@ public class OddsetDiaryService(PoolSpelDbContext db, ClosingPriceService closin
         {
             // Samma kupong skickades två gånger samtidigt
             db.ChangeTracker.Clear();
-            if (await FindByKeyAsync(key) is not { } saved) throw;
+            if (await FindByKeyAsync(bet.ClientKey) is not { } saved) throw;
             return ToDto(saved, Now);
         }
         return ToDto(bet, Now);
@@ -77,15 +106,20 @@ public class OddsetDiaryService(PoolSpelDbContext db, ClosingPriceService closin
         foreach (var r in request.Results ?? [])
         {
             var leg = Leg(bet, r.LegId);
-            if (!OddsetSettlement.IsValid(r.Result, leg.Kind))
-                throw new OddsetDiaryException($"Resultatet går inte att använda för {leg.Label}.");
-            // Bara ogiltigt (t.ex. inställd match) kan vara känt före avspark
-            if (r.Result is not (null or OddsetSettlement.Void) && r.Result != leg.Result && leg.Start > Now)
-                throw new OddsetDiaryException($"{leg.HomeTeam} – {leg.AwayTeam} har inte startat ännu.");
-            leg.Result = r.Result;
+            SetResult(leg, r.Result, Now);
         }
         await db.SaveChangesAsync();
         return ToDto(bet, Now);
+    }
+
+    private static void SetResult(OddsetBetLegEntity leg, string? result, DateTime now)
+    {
+        if (!OddsetSettlement.IsValid(result, leg.Kind))
+            throw new OddsetDiaryException($"Resultatet går inte att använda för {leg.Label}.");
+        // Bara ogiltigt (t.ex. inställd match) kan vara känt före avspark
+        if (result is not (null or OddsetSettlement.Void) && result != leg.Result && leg.Start > now)
+            throw new OddsetDiaryException($"{leg.HomeTeam} – {leg.AwayTeam} har inte startat ännu.");
+        leg.Result = result;
     }
 
     public async Task<bool> DeleteAsync(int id)
@@ -150,6 +184,25 @@ public class OddsetDiaryService(PoolSpelDbContext db, ClosingPriceService closin
     /// <summary>PostgreSQL kräver UTC.</summary>
     private static DateTime Utc(DateTime t) =>
         t.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : t.ToUniversalTime();
+
+    private static OddsetBetLegEntity ToManualEntity(SaveManualLeg l, int position, DateTime now)
+    {
+        var start = Utc(l.Start);
+        if (start < now.AddYears(-2) || start > now.AddYears(1)) throw new OddsetDiaryException("Kontrollera matchens datum.");
+        var leg = new OddsetBetLegEntity
+        {
+            Position = position,
+            HomeTeam = Required(l.HomeTeam, 200, "Hemmalaget"),
+            AwayTeam = Required(l.AwayTeam, 200, "Bortalaget"),
+            Start = start,
+            Market = "Inlagt för hand",
+            Label = Required(l.Label, 300, "Spelet"),
+            Kind = ClosingLine.ManualKind,
+            Odds = Odds(l.Odds),
+        };
+        SetResult(leg, l.Result, now);
+        return leg;
+    }
 
     private static OddsetBetLegEntity ToEntity(SaveOddsetLeg l, int position)
     {

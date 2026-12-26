@@ -136,7 +136,7 @@ namespace PoolSpel.Api.Data.Migrations
                     b.Property<int>("Position")
                         .HasColumnType("integer");
 
-                    b.Property<double>("Probability")
+                    b.Property<double?>("Probability")
                         .HasColumnType("double precision");
 
                     b.Property<string>("Result")

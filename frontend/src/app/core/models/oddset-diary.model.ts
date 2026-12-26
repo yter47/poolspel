@@ -5,9 +5,10 @@ export type LegResult = 'won' | 'lost' | 'void' | 'refund';
 
 /**
  * closing = pris högst 15 min före avspark, early = bara ett äldre pris, pending = inte startad,
+ * manual = inskrivet för hand, inget att jämföra med,
  * missed = täcks av källan men inget pris hann hämtas, no-league/no-market = källan täcker det inte.
  */
-export type ClosingStatus = 'closing' | 'early' | 'pending' | 'missed' | 'no-league' | 'no-market';
+export type ClosingStatus = 'closing' | 'early' | 'pending' | 'missed' | 'no-league' | 'no-market' | 'manual';
 
 export interface DiaryLeg {
   id: number;
@@ -18,9 +19,10 @@ export interface DiaryLeg {
   start: string;
   market: string;
   label: string;
-  kind: SelectionKind;
+  kind: SelectionKind | 'manual';
   odds: number;
-  probability: number;
+  /** null = spelet skrevs in för hand. */
+  probability: number | null;
   /** Börsens rättvisa odds när kupongen sparades. */
   sharpFairOdds: number | null;
   sharpSource: string | null;
@@ -41,6 +43,16 @@ export interface DiaryLeg {
   clv: number | null;
   /** Mot ett tidigare pris. Ingår inte i snittet. */
   earlyClv: number | null;
+}
+
+/** Ett spel som skrivs in för hand. start är avspark i ISO-format. */
+export interface ManualLeg {
+  homeTeam: string;
+  awayTeam: string;
+  label: string;
+  start: string;
+  odds: number;
+  result: LegResult | null;
 }
 
 export interface DiaryBet {

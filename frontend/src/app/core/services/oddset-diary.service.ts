@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { CouponLeg, NewsVerdict, OddsetMatchAnalysis } from '../models/oddset.model';
-import { DiaryBet, LegResult, OddsetDiary } from '../models/oddset-diary.model';
+import { DiaryBet, LegResult, ManualLeg, OddsetDiary } from '../models/oddset-diary.model';
 
 /** Ett spel på kupongen med det som ska sparas från analysen. */
 export interface LegToSave {
@@ -54,6 +54,11 @@ export class OddsetDiaryService {
         };
       }),
     });
+  }
+
+  /** Kupong som skrivs in för hand, även efter att matchen har spelats. */
+  saveManual(clientKey: string, bookmaker: string, stakePerRow: number, sizes: number[], legs: ManualLeg[]): Observable<DiaryBet> {
+    return this.http.post<DiaryBet>(`${this.url}/manual`, { clientKey, bookmaker, stakePerRow, sizes, legs });
   }
 
   update(

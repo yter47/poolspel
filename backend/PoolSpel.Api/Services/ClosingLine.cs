@@ -18,6 +18,11 @@ public static class ClosingLine
     public const string NoLeague = "no-league";      // källan täcker inte ligan
     public const string NoMarket = "no-market";      // källan har inte marknaden
 
+    public const string Manual = "manual";           // inskrivet för hand, inget pris att jämföra med
+
+    /// <summary>Spelform för spel som skrivs in för hand.</summary>
+    public const string ManualKind = "manual";
+
     public const string NoteMatchMissing = "match-missing";
     public const string NoteLineMissing = "line-missing";
     public const string NoteNotNewer = "not-newer";  // bara samma pris som när spelet sparades
@@ -33,6 +38,7 @@ public static class ClosingLine
 
     public static string Status(OddsetBetLegEntity leg, DateTime now)
     {
+        if (leg.Kind == ManualKind) return Manual;
         if (leg.SharpKey is null) return NoMarket;
         if (!SharpOddsService.SportKeys.ContainsKey(leg.LeaguePath)) return NoLeague;
         if (now < leg.Start) return Pending;

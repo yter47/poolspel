@@ -18,6 +18,12 @@ public class OddsetDiaryController(OddsetDiaryService diary) : ControllerBase
     public Task<IActionResult> Save([FromBody] SaveOddsetBetRequest request) =>
         Run(async () => await diary.SaveAsync(request));
 
+    /// <summary>Sparar en kupong som skrivs in för hand, även efter att matchen har spelats.</summary>
+    [HttpPost("manual")]
+    [ProducesResponseType(typeof(OddsetBetDto), StatusCodes.Status200OK)]
+    public Task<IActionResult> SaveManual([FromBody] SaveManualBetRequest request) =>
+        Run(async () => await diary.SaveManualAsync(request));
+
     /// <summary>Rättar spelbolag, insats, spelformer och odds.</summary>
     [HttpPut("{id:int}")]
     [ProducesResponseType(typeof(OddsetBetDto), StatusCodes.Status200OK)]

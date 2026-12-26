@@ -38,8 +38,8 @@ public class OddsetBetLegEntity
     public string Label { get; set; } = "";
     public string Kind { get; set; } = "";
     public decimal Odds { get; set; }
-    /// <summary>Appens bedömning när kupongen sparades.</summary>
-    public double Probability { get; set; }
+    /// <summary>Appens bedömning när kupongen sparades. null = spelet lades in för hand.</summary>
+    public double? Probability { get; set; }
 
     /// <summary>Utfallet hos den skarpa källan (se SharpSelection), null om källan saknar marknaden.</summary>
     public string? SharpKey { get; set; }
