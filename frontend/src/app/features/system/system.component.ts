@@ -17,6 +17,11 @@ import { DeadlineComponent } from '../../shared/deadline.component';
 import { DraftStatusComponent } from '../../shared/draft-status.component';
 import { GAME_OPTIONS, SegmentedComponent } from '../../shared/segmented.component';
 
+/** Hela femtal i procent. Osäkerheten är mycket större än så. */
+const roundRoi = (roi: number) => Math.round(roi * 20) * 5;
+const signed = (percent: number) => percent > 0 ? `+${percent}` : percent < 0 ? `−${-percent}` : '0';
+const millions = (sek: number) => `${(sek / 1e6).toLocaleString('sv-SE', { maximumFractionDigits: 1 })} miljoner kr`;
+
 @Component({
   selector: 'app-system',
   standalone: true,
@@ -119,6 +124,41 @@ export class SystemComponent implements OnInit {
 
   get costSek(): number {
     return this.suggestion?.costSek ?? 0;
+  }
+
+  /** Väntat resultat som intervall, eller null när det inte ska visas. */
+  get returnRange(): { low: number; high: number; text: string; back: string } | null {
+    const m = this.suggestion?.metrics;
+    if (!m || m.roiLow == null || m.roiHigh == null) return null;
+    const low = roundRoi(m.roiLow);
+    const high = roundRoi(m.roiHigh);
+    const kr = (roi: number) => Math.round(m.costSek * (1 + roi / 100)).toLocaleString('sv-SE');
+    return {
+      low, high,
+      text: low === high ? `${signed(low)} %` : `${signed(low)} till ${signed(high)} %`,
+      back: `${low === high ? kr(low) : `${kr(low)}–${kr(high)}`} kr tillbaka på ${Math.round(m.costSek).toLocaleString('sv-SE')} kr`,
+    };
+  }
+
+  /** Vad siffrorna bygger på, eller varför de inte visas. */
+  get returnText(): string | null {
+    const m = this.suggestion?.metrics;
+    if (!m) return null;
+    if (m.returnNote === 'early' && m.turnoverSek) {
+      const share = Math.floor(100 * (m.currentTurnoverSek ?? 0) / m.turnoverSek);
+      return `Väntat resultat visas när ungefär en fjärdedel av den väntade omsättningen, ${millions(m.turnoverSek)}, är inne. `
+        + `Nu är det ${share} %, och folkets fördelning hinner ändras mycket till spelstopp.`;
+    }
+    if (m.returnNote === 'no-history') {
+      return 'Väntat resultat visas inte, eftersom omsättningen i tidigare omgångar inte gick att hämta.';
+    }
+    if (!this.returnRange || !m.turnoverSek) return null;
+
+    const rollover = m.rolloverSek == null
+      ? ' Förra omgången är inte avgjord, så en eventuell rullpott är inte med.'
+      : m.rolloverSek > 0 ? ` ${millions(m.rolloverSek)} från förra omgången ligger i potten för 13 rätt.` : '';
+    return `Räknat på ${millions(m.turnoverSek)} i omsättning vid spelstopp.${rollover} `
+      + 'Intervallet visar hur osäker beräkningen är. De flesta omgångar slutar ändå med förlust.';
   }
 
   get rowPrice(): number {
@@ -283,8 +323,7 @@ export class SystemComponent implements OnInit {
 
   formatRoi(roi: number | null | undefined): string {
     if (roi === null || roi === undefined) return '–';
-    const pct = (roi * 100).toFixed(0);
-    return roi >= 0 ? `+${pct}%` : `${pct}%`;
+    return `${signed(roundRoi(roi))} %`;
   }
 
   pct(p: { home: number; draw: number; away: number } | null | undefined, sign: string): number {

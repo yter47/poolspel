@@ -20,6 +20,8 @@ export interface MatchAnalysis {
   valuePick: '1' | 'X' | '2';
   confidence: 'low' | 'medium' | 'high';
   reasoning: string;
+  /** Matchen är struken och tecknet lottas. */
+  drawnByLot?: boolean;
 }
 
 export interface ModelDetails {

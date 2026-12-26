@@ -142,6 +142,24 @@ Källan har pris på 1X2, dubbelchans, pengarna tillbaka och över/under på mat
 Budgeten styrs i `appsettings.json` under `OddsApi`: `ClosingMonthlyMax` (högst så många krediter per månad)
 och `ClosingReserve` (så många lämnas alltid till egna sökningar).
 
+### Väntat resultat för ett system
+
+Appen visar ett intervall, chansen att gå plus och vad som är kvar utan 13 rätt. Så räknas det:
+
+- **Omsättning vid spelstopp:** medianen av de sex senaste omgångarna, men aldrig mindre än det som redan är spelat.
+  Europatipsets helg- och vardagsomgångar räknas var för sig, eftersom helgerna omsätter ungefär dubbelt så mycket.
+- **Rullpott:** vinstgrupper som inte betalades ut i förra omgången läggs i potten för 13 rätt.
+- **Sannolikheter:** när systemet värderas krymps vår bedömning mot folkets andelar, `p^0,65 · folket^0,35`.
+  Sannolikheten per match på kupongen är okrympt.
+- **Medvinnare:** folket delas upp i fem spelartyper, från dem som mest följer favoriterna till dem som sprider ut sig.
+- **Intervallet** täcker normalt prognosfel i omsättningen och att vår bedömning är värd mer eller mindre (0,35–0,9).
+
+Siffrorna döljs tills en fjärdedel av den väntade omsättningen är inne. Riskläget Auto räknar ändå på samma prognos.
+En struken match lottas av Svenska Spel och räknas med lottningens chanser, om de är kända.
+
+Tidigare omgångar hämtas från Svenska Spel första gången de behövs, högst 14 anrop per spel, och sparas i
+`backend/PoolSpel.Api/data/omgangar.jsonl`. Därefter blir det ett anrop per ny omgång.
+
 ### Testa modellen mot historiska odds
 
 ```bash

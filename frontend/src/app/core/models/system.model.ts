@@ -27,6 +27,20 @@ export interface SystemMetrics {
   turnoverSek: number | null;
   simulations: number;
   expectedReturnByDivision: Record<string, number> | null;
+  // Fälten nedan saknas i utkast som sparades innan de fanns
+  /** Chansen att få tillbaka mer än insatsen. */
+  profitChance?: number | null;
+  /** Som expectedRoi men utan utdelningen för 13 rätt. */
+  roiWithoutTop?: number | null;
+  roiLow?: number | null;
+  roiHigh?: number | null;
+  currentTurnoverSek?: number | null;
+  /** Pengar från förra omgången i 13-rättspotten. null = inte känt än. */
+  rolloverSek?: number | null;
+  /** Varför återbetalningen inte visas. */
+  returnNote?: 'early' | 'no-history' | null;
+  /** Matcher som saknas i omgången från Svenska Spel. */
+  missingMatches?: number;
 }
 
 export interface MatchSelection {

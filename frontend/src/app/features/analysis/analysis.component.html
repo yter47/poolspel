@@ -120,6 +120,7 @@
           </div>
 
           <div class="tags">
+            @if (a.drawnByLot) { <span class="tag warn">Struken, tecknet lottas</span> }
             <span class="tag" [class.good]="a.confidence === 'high'" [class.warn]="a.confidence === 'medium'"
                   [class.bad]="a.confidence === 'low'">
               {{ confidenceLabel(a.confidence) }} säkerhet

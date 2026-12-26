@@ -142,15 +142,21 @@
           <span class="kpi-value lg grad">{{ formatChance(suggestion.metrics.p13) }}</span>
           <span class="kpi-sub">för bästa raden</span>
         </div>
-        @if (suggestion.metrics.expectedReturnSek !== null) {
-          <div class="kpi hl"
-               [matTooltip]="'Simulerad över ' + suggestion.metrics.simulations + ' omgångar mot omsättningen ' + (suggestion.metrics.turnoverSek | number:'1.0-0':'sv') + ' kr'">
-            <span class="kpi-label">Förväntad ROI</span>
-            <span class="kpi-value lg" [class.pos]="(suggestion.metrics.expectedRoi ?? 0) > 0"
-                  [class.neg]="(suggestion.metrics.expectedRoi ?? 0) < 0">
-              {{ formatRoi(suggestion.metrics.expectedRoi) }}
-            </span>
-            <span class="kpi-sub">≈ {{ suggestion.metrics.expectedReturnSek | number:'1.0-0':'sv' }} kr tillbaka</span>
+        @if (returnRange; as range) {
+          <div class="kpi hl" matTooltip="Chansen att få tillbaka mer än insatsen">
+            <span class="kpi-label">Chans att gå plus</span>
+            <span class="kpi-value lg">{{ formatPercent(suggestion.metrics.profitChance, 1) }}</span>
+            <span class="kpi-sub">i en omgång</span>
+          </div>
+          <div class="kpi hl wide">
+            <span class="kpi-label">Väntat resultat i snitt</span>
+            <span class="kpi-value lg" [class.pos]="range.low > 0" [class.neg]="range.high < 0">{{ range.text }}</span>
+            <span class="kpi-sub">{{ range.back }}</span>
+          </div>
+          <div class="kpi" matTooltip="Väntat resultat i snitt om 13 rätt inte räknas med">
+            <span class="kpi-label">Utan 13 rätt</span>
+            <span class="kpi-value sm">{{ formatRoi(suggestion.metrics.roiWithoutTop) }}</span>
+            <span class="kpi-sub">i snitt på insatsen</span>
           </div>
         }
         <div class="kpi">
@@ -166,6 +172,13 @@
         </div>
       </div>
 
+      @if (returnText; as text) { <p class="summary-text">{{ text }}</p> }
+      @if (suggestion.metrics.missingMatches; as missing) {
+        <p class="summary-text">
+          {{ missing === 1 ? 'En match saknas' : missing + ' matcher saknas' }} i omgången från Svenska Spel.
+          Chanserna räknas som om du gissar ett tecken där.
+        </p>
+      }
       <p class="summary-text">{{ suggestion.summary }}</p>
     </section>
 
@@ -208,6 +221,7 @@
               <div class="coupon-detail" (click)="$event.stopPropagation()">
                 @if (getAnalysis(sel.eventNumber); as a) {
                   <div class="tags">
+                    @if (a.drawnByLot) { <span class="tag warn">Struken, tecknet lottas</span> }
                     <span class="tag">Troligast {{ a.recommendation }}</span>
                     <span class="tag good">Bäst värde {{ a.valuePick }}</span>
                     <span class="tag" [class.good]="a.confidence === 'high'" [class.warn]="a.confidence === 'medium'"
