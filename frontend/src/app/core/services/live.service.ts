@@ -64,7 +64,25 @@ export class LiveService {
   }
 
   hide(item: TodoItem): void {
-    this.hidden = [...this.hidden.filter(k => k !== item.key), item.key].slice(-MAX_HIDDEN);
+    this.hideKey(item.key);
+  }
+
+  /** Raderna överst på alla sidor, utom de som användaren har tagit bort. */
+  get bars(): LiveCoupon[] {
+    return this.coupons.filter(c => !this.hidden.includes(this.barKey(c)));
+  }
+
+  /** Tar bort raden. Kupongen finns kvar i Mina system. */
+  hideBar(c: LiveCoupon): void {
+    this.hideKey(this.barKey(c));
+  }
+
+  private barKey(c: LiveCoupon): string {
+    return `live-${c.systemId}`;
+  }
+
+  private hideKey(key: string): void {
+    this.hidden = [...this.hidden.filter(k => k !== key), key].slice(-MAX_HIDDEN);
     this.store.write(HIDDEN_KEY, this.hidden);
   }
 

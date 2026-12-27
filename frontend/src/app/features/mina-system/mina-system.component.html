@@ -290,6 +290,11 @@
                   <mat-icon aria-hidden="true">{{ isPlayed(system) ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
                   Spelad
                 </button>
+                @if (isLive(system)) {
+                  <button type="button" class="chip-btn" [attr.aria-label]="'Följ live: ' + system.name" (click)="openLive()">
+                    <mat-icon aria-hidden="true">sports_soccer</mat-icon>Följ live
+                  </button>
+                }
                 @if (canHandIn(system)) {
                   <button type="button" class="chip-btn" [attr.aria-label]="handinLabel(system) + ': ' + system.name"
                           (click)="startHandin(system)">

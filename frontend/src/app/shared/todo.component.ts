@@ -13,21 +13,26 @@ import { LiveService } from '../core/services/live.service';
   standalone: true,
   imports: [DatePipe, RouterLink, MatIconModule],
   styles: `
-    .live {
-      display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; margin-bottom: 10px; padding: 6px 12px;
-      background: var(--accent); color: #000; font: 400 1.35rem/1 var(--tv); text-decoration: none;
+    .live { display: flex; align-items: center; margin-bottom: 10px; background: var(--accent); }
+    .live a {
+      flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; padding: 6px 0 6px 12px;
+      color: #000; font: 400 1.35rem/1 var(--tv); text-decoration: none;
     }
+    .live button { flex-shrink: 0; color: #000; }
     ul { list-style: none; margin: 0 0 14px; padding: 0; border: 1px solid var(--cyan); }
     li { display: flex; align-items: center; gap: 4px; padding-left: 12px; font-size: 0.88rem; line-height: 1.3; }
     li + li { border-top: 1px solid var(--border); }
     .text { flex: 1; min-width: 0; padding: 9px 0; }
     .text a { display: inline-block; padding: 4px 0; color: var(--cyan); }
-    button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--text-2); cursor: pointer; }
+    button { flex-shrink: 0; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--text-2); cursor: pointer; }
   `,
   template: `
     @if (!quiet) {
-      @for (c of live.coupons; track c.systemId) {
-        <a class="live" routerLink="/live"><span>376 {{ name(c.game) }}</span><span>{{ status(c) }}</span></a>
+      @for (c of live.bars; track c.systemId) {
+        <div class="live">
+          <a routerLink="/live"><span>376 {{ name(c.game) }}</span><span>{{ status(c) }}</span></a>
+          <button type="button" (click)="live.hideBar(c)" [attr.aria-label]="'Ta bort raden för ' + name(c.game)"><mat-icon aria-hidden="true">close</mat-icon></button>
+        </div>
       }
     }
     @if (!quiet && items.length > 0) {

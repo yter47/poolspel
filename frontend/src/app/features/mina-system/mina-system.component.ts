@@ -253,6 +253,15 @@ export class MinaSystemComponent implements OnInit {
     return record ? `Fortsätt, ${record.ticked.length} av ${record.selections.length}` : 'Mata in';
   }
 
+  /** Kupongen finns på livesidan: matcherna pågår eller blev nyss klara. */
+  isLive(system: SystemOverview): boolean {
+    return this.isPlayed(system) && this.live.coupons.some(c => c.systemId === system.id);
+  }
+
+  openLive(): void {
+    this.router.navigate(['/live']);
+  }
+
   startHandin(system: SystemOverview): void {
     this.router.navigate(['/lamna-in', this.handin.startSaved(system)]);
   }
