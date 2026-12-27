@@ -7,12 +7,17 @@ import { OddsetDiaryService, newClientKey, parseDecimal } from '../../core/servi
 import { BookmakerFieldComponent } from './bookmaker-field.component';
 
 const MAX_LEGS = 8;
+const MAX_PARTS = 12;
+/** Så långt namn servern sparar. */
+const MAX_LABEL = 300;
 
 interface LegForm {
   id: number;
   home: string;
   away: string;
   label: string;
+  /** Valen i en bet builder (samma match, ett gemensamt odds). null = vanligt spel. */
+  parts: { id: number; text: string }[] | null;
   odds: string;
   start: string;
   /** undefined = inte valt än, null = inte klart. */
@@ -27,24 +32,39 @@ interface LegForm {
   template: `
     @if (!open) {
       <button type="button" class="btn btn-ghost btn-sm" (click)="start()">
-        <mat-icon aria-hidden="true">add</mat-icon>Lägg in ett spel i efterhand
+        <mat-icon aria-hidden="true">add</mat-icon>Lägg in ett spel eller en bet builder
       </button>
     } @else {
       <form class="panel" (ngSubmit)="save()">
-        <h2 class="panel-title">Lägg in ett spel i efterhand</h2>
+        <h2 class="panel-title">Lägg in ett spel</h2>
         <app-bookmaker-field [(value)]="bookmaker" />
         @for (l of legs; track l.id; let i = $index) {
           <fieldset>
             <legend>{{ legs.length > 1 ? 'Spel ' + (i + 1) : 'Spelet' }}</legend>
+            <div class="chips kind" role="group" [attr.aria-label]="'Typ av spel ' + (i + 1)">
+              <button type="button" class="chip-btn" [class.active]="!l.parts" [attr.aria-pressed]="!l.parts" (click)="setBuilder(l, false)">Vanligt spel</button>
+              <button type="button" class="chip-btn" [class.active]="l.parts" [attr.aria-pressed]="!!l.parts" (click)="setBuilder(l, true)">Bet builder</button>
+            </div>
             <label><span>Hemmalag</span>
               <input class="field wide" maxlength="200" autocomplete="off" [name]="'home' + l.id" [(ngModel)]="l.home" /></label>
             <label><span>Bortalag</span>
               <input class="field wide" maxlength="200" autocomplete="off" [name]="'away' + l.id" [(ngModel)]="l.away" /></label>
-            <label><span>Du spelade på</span>
-              <input class="field wide" maxlength="300" autocomplete="off" placeholder="T.ex. Över 2,5 mål" [name]="'label' + l.id" [(ngModel)]="l.label" /></label>
+            @if (l.parts; as parts) {
+              @for (p of parts; track p.id; let j = $index) {
+                <label><span>Val {{ j + 1 }}</span>
+                  <input class="field wide" maxlength="100" autocomplete="off" [placeholder]="j === 0 ? 'T.ex. Chelsea vinner' : 'T.ex. Över 2,5 mål'"
+                         [name]="'part' + p.id" [(ngModel)]="p.text" /></label>
+              }
+              @if (parts.length < maxParts) {
+                <button type="button" class="btn btn-ghost btn-sm" (click)="addPart(l)"><mat-icon aria-hidden="true">add</mat-icon>Fler val i samma match</button>
+              }
+            } @else {
+              <label><span>Du spelade på</span>
+                <input class="field wide" maxlength="300" autocomplete="off" placeholder="T.ex. Över 2,5 mål" [name]="'label' + l.id" [(ngModel)]="l.label" /></label>
+            }
             <label><span>Matchstart</span>
               <input class="field wide" type="datetime-local" [name]="'start' + l.id" [(ngModel)]="l.start" /></label>
-            <label><span>Odds</span>
+            <label><span>{{ l.parts ? 'Totalt odds' : 'Odds' }}</span>
               <input class="field" inputmode="decimal" autocomplete="off" [name]="'odds' + l.id" [(ngModel)]="l.odds" /></label>
             <div class="chips" role="group" [attr.aria-label]="'Resultat för spel ' + (i + 1)">
               @for (o of results; track o.label) {
@@ -88,6 +108,7 @@ interface LegForm {
     .field { width: 100px; flex-shrink: 0; }
     .field.wide { width: 62%; min-width: 0; flex-shrink: 1; }
     .chips { padding: 6px 0; }
+    .kind { clear: both; }
     .btn, .chip-btn { min-height: 44px; }
     .sum { margin: 6px 0 0; }
     .error { margin: 8px 0 0; color: var(--danger); }
@@ -100,6 +121,7 @@ export class OddsetManualComponent {
   @Output() saved = new EventEmitter<DiaryBet>();
 
   readonly maxLegs = MAX_LEGS;
+  readonly maxParts = MAX_PARTS;
   readonly sizeLabel = sizeLabel;
   readonly results: { value: LegResult | null; label: string }[] = [
     { value: 'won', label: 'Vann' }, { value: 'lost', label: 'Förlorade' },
@@ -133,6 +155,15 @@ export class OddsetManualComponent {
   remove(l: LegForm): void {
     this.legs = this.legs.filter(x => x !== l);
     this.sizes = new Set([this.legs.length]);
+  }
+
+  setBuilder(l: LegForm, on: boolean): void {
+    if (on === !!l.parts) return;
+    l.parts = on ? [{ id: this.nextId++, text: l.label }, { id: this.nextId++, text: '' }] : null;
+  }
+
+  addPart(l: LegForm): void {
+    l.parts?.push({ id: this.nextId++, text: '' });
   }
 
   toggleSize(k: number): void {
@@ -169,11 +200,15 @@ export class OddsetManualComponent {
       const odds = parseDecimal(l.odds);
       const start = new Date(l.start);
       if (!l.home.trim() || !l.away.trim()) return this.fail(`Skriv båda lagen${which}.`);
-      if (!l.label.trim()) return this.fail(`Skriv vad du spelade på${which}.`);
+      const parts = l.parts?.map(p => p.text.trim()).filter(Boolean);
+      if (parts && parts.length < 2) return this.fail(`Skriv minst två val i din bet builder${which}.`);
+      const label = parts ? `Bet builder: ${parts.join(' + ')}` : l.label.trim();
+      if (!label) return this.fail(`Skriv vad du spelade på${which}.`);
+      if (label.length > MAX_LABEL) return this.fail(`Texten är för lång${which}. Korta ner valen lite.`);
       if (isNaN(start.getTime())) return this.fail(`Välj när matchen startade${which}.`);
       if (odds === null || odds <= 1) return this.fail(`Skriv ett odds över 1,00${which}.`);
       if (l.result === undefined) return this.fail(`Välj resultat${which}.`);
-      legs.push({ homeTeam: l.home.trim(), awayTeam: l.away.trim(), label: l.label.trim(), start: start.toISOString(), odds, result: l.result });
+      legs.push({ homeTeam: l.home.trim(), awayTeam: l.away.trim(), label, start: start.toISOString(), odds, result: l.result });
     }
     const bookmaker = this.bookmaker.trim();
     const stake = this.stakeValue;
@@ -204,6 +239,6 @@ export class OddsetManualComponent {
   }
 
   private emptyLeg(start: string): LegForm {
-    return { id: this.nextId++, home: '', away: '', label: '', odds: '', start, result: undefined };
+    return { id: this.nextId++, home: '', away: '', label: '', parts: null, odds: '', start, result: undefined };
   }
 }
