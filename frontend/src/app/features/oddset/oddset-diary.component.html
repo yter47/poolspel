@@ -31,8 +31,8 @@
     } @else {
       <section class="panel" aria-labelledby="money-title">
         <h2 class="panel-title" id="money-title">Resultat</h2>
-        @if (d.summary.settledBets > 0) {
-          <p class="panel-sub">{{ d.summary.settledBets }} {{ d.summary.settledBets === 1 ? 'avgjord kupong' : 'avgjorda kuponger' }}</p>
+        @if (d.summary.stake > 0) {
+          <p class="panel-sub">Alla rader som är klara, även på öppna kuponger</p>
           <div class="kpis">
             <div class="kpi">
               <span class="kpi-label">Netto</span>
@@ -48,12 +48,12 @@
             </div>
           </div>
         } @else {
-          <p class="facit-note">Ingen kupong är avgjord ännu, så det finns inget netto att visa.</p>
+          <p class="facit-note">Inget spel är avgjort ännu, så det finns inget netto att visa.</p>
         }
         @if (d.summary.openBets > 0) {
           <p class="facit-note">
             {{ d.summary.openBets }} {{ d.summary.openBets === 1 ? 'öppen kupong' : 'öppna kuponger' }}
-            med insats {{ kr(d.summary.openStake) }} räknas inte med.
+            har {{ kr(d.summary.openStake) }} kvar i spel som inte räknas med ännu.
           </p>
         }
       </section>
@@ -143,7 +143,10 @@
         } @else {
           <strong>Öppen</strong>
           <small>Insats {{ kr(b.totalStake) }}</small>
-          @if (b.payoutSoFar > 0) { <small>Klart hittills {{ kr(b.payoutSoFar) }}</small> }
+          @if (b.decidedStake > 0) {
+            <small>{{ b.rows - b.undecidedRows }} av {{ b.rows }} rader klara</small>
+            <small>Hittills <span [class]="sign(b.payoutSoFar - b.decidedStake)">{{ signedKr(b.payoutSoFar - b.decidedStake) }}</span></small>
+          }
         }
       </div>
     </div>

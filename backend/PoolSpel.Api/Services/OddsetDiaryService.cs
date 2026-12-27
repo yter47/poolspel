@@ -257,7 +257,7 @@ public class OddsetDiaryService(PoolSpelDbContext db, ClosingPriceService closin
         var sizes = SizesOf(bet);
         var s = Settle(bet);
         return new OddsetBetDto(bet.Id, bet.Bookmaker, bet.PlacedAt, bet.StakePerRow, sizes, s.Rows, s.TotalStake,
-            s.Settled, s.UndecidedRows, s.PayoutSoFar,
+            s.Settled, s.UndecidedRows, s.PayoutSoFar, s.DecidedStake,
             s.Settled ? s.PayoutSoFar : null, s.Settled ? s.PayoutSoFar - s.TotalStake : null,
             legs.Select(l => ToDto(l, now)).ToList());
     }
@@ -277,15 +277,16 @@ public class OddsetDiaryService(PoolSpelDbContext db, ClosingPriceService closin
 
     private static OddsetDiarySummary Summarize(List<OddsetBetDto> bets)
     {
-        var settled = bets.Where(b => b.Settled).ToList();
         var open = bets.Where(b => !b.Settled).ToList();
         // Ett ogiltigt spel blev aldrig av och säger inget om oddset
         var legs = bets.SelectMany(b => b.Legs).Where(l => l.Result != OddsetSettlement.Void).ToList();
         var known = legs.Where(l => l.Clv is not null).ToList();
         int Count(params string[] statuses) => legs.Count(l => statuses.Contains(l.ClosingStatus));
         return new OddsetDiarySummary(
-            settled.Count, settled.Sum(b => b.TotalStake), settled.Sum(b => b.Payout!.Value), settled.Sum(b => b.Net!.Value),
-            open.Count, open.Sum(b => b.TotalStake),
+            // Avgjorda rader räknas direkt, även om andra rader på kupongen återstår (t.ex. singlar)
+            bets.Count(b => b.Settled), bets.Sum(b => b.DecidedStake), bets.Sum(b => b.PayoutSoFar),
+            bets.Sum(b => b.PayoutSoFar - b.DecidedStake),
+            open.Count, open.Sum(b => b.TotalStake - b.DecidedStake),
             new ClosingLineSummary(
                 known.Count > 0 ? Math.Round(known.Average(l => l.Clv!.Value), 4) : null,
                 known.Count, known.Select(l => l.EventId).Distinct().Count(), known.Count(l => l.Clv > 0),

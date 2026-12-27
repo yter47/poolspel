@@ -36,6 +36,7 @@ public record OddsetBetDto(
     int Id, string Bookmaker, DateTime PlacedAt, decimal StakePerRow, List<int> Sizes, int Rows, decimal TotalStake,
     bool Settled, int UndecidedRows,
     decimal PayoutSoFar,             // rader som redan är avgjorda
+    decimal DecidedStake,            // insatsen på samma rader
     decimal? Payout, decimal? Net,   // null tills alla rader är avgjorda
     List<OddsetBetLegDto> Legs);
 

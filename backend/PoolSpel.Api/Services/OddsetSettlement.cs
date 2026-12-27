@@ -4,6 +4,9 @@ namespace PoolSpel.Api.Services;
 public sealed record SettlementResult(int Rows, decimal TotalStake, int UndecidedRows, decimal PayoutSoFar)
 {
     public bool Settled => UndecidedRows == 0;
+
+    /// <summary>Insatsen på de rader som är avgjorda.</summary>
+    public decimal DecidedStake => Rows == 0 ? 0 : TotalStake / Rows * (Rows - UndecidedRows);
 }
 
 /// <summary>

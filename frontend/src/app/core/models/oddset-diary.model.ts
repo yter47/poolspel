@@ -66,6 +66,8 @@ export interface DiaryBet {
   settled: boolean;
   undecidedRows: number;
   payoutSoFar: number;
+  /** Insatsen på de rader som är avgjorda. */
+  decidedStake: number;
   /** null tills alla rader är avgjorda. */
   payout: number | null;
   net: number | null;

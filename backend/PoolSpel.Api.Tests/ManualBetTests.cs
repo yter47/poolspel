@@ -62,6 +62,16 @@ public class ManualBetTests
     }
 
     [Fact]
+    public async Task Singles_CountInSummary_BeforeTheWholeBetIsSettled()
+    {
+        var bet = await Save([1], Leg("won"), Leg(null, 2m, home: "Leeds"));
+        Assert.Equal((false, 100m, 250m), (bet.Settled, bet.DecidedStake, bet.PayoutSoFar));
+        var s = (await _diary.GetAsync()).Summary;
+        Assert.Equal((0, 100m, 250m, 150m), (s.SettledBets, s.Stake, s.Payout, s.Net));
+        Assert.Equal((1, 100m), (s.OpenBets, s.OpenStake));
+    }
+
+    [Fact]
     public async Task Combination_MultipliesOdds()
     {
         var bet = await Save([2], Leg("won"), Leg("won", 2m, home: "Leeds"));
