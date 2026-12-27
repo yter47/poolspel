@@ -170,6 +170,26 @@ public class OutcomeService(
     // Result calculation
     // ---------------------------------------------------------------------------
 
+    public async Task SettleSystemAsync(int systemId)
+    {
+        // Samma lås som när resultatet sparas: då räknas systemet antingen där eller här
+        await SaveLock.WaitAsync();
+        try
+        {
+            var system = await db.Systems.FirstOrDefaultAsync(s => s.Id == systemId);
+            if (system is null) return;
+            var outcome = await db.Outcomes.AsNoTracking().FirstOrDefaultAsync(o => o.RoundId == system.RoundId);
+            if (outcome is null) return;
+            var signs = JsonSerializer.Deserialize<List<string>>(outcome.CorrectSignsJson, JsonOpts) ?? [];
+            if (signs.Count > 0 && !signs.Contains(OutcomeParser.Missing))
+                await CalculateOneSystemAsync(system, signs);
+        }
+        finally
+        {
+            SaveLock.Release();
+        }
+    }
+
     private async Task CalculateSystemResultsAsync(int roundId, List<string> correctSigns)
     {
         var systems = await db.Systems

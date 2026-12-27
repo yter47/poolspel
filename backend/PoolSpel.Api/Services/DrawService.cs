@@ -74,6 +74,21 @@ public partial class DrawService : IDrawService
         return draws;
     }
 
+    /// <inheritdoc />
+    public async Task<List<RoundMatchDto>> GetRoundMatchesAsync(string game, string drawNumber)
+    {
+        var cacheKey = $"matches_{game.ToLowerInvariant()}_{drawNumber}";
+        if (_cache.TryGetValue(cacheKey, out List<RoundMatchDto>? cached) && cached is not null) return cached;
+
+        var json = await _client.GetDrawByNumberJsonAsync(game, drawNumber);
+        var matches = MapMatches(json?["draw"]?["drawEvents"]?.AsArray())
+            .OrderBy(m => m.EventNumber)
+            .Select(m => new RoundMatchDto(m.EventNumber, m.HomeTeam, m.AwayTeam))
+            .ToList();
+        if (matches.Count > 0) _cache.Set(cacheKey, matches, TimeSpan.FromHours(1));
+        return matches;
+    }
+
     // ---------------------------------------------------------------------------
     // Privat mappning: Svenska Spels JSON → egna modeller
     // ---------------------------------------------------------------------------

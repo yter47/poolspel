@@ -10,10 +10,11 @@ import { SavedSystemService } from '../../core/services/saved-system.service';
 import { HandinService } from '../../core/services/handin.service';
 import { LiveService } from '../../core/services/live.service';
 import { OutcomeService } from '../../core/services/outcome.service';
-import { SystemOverview, OverviewResponse, RowResult, AccuracyStats, SourceScore } from '../../core/models/saved-system.model';
+import { SavedSystem, SystemOverview, OverviewResponse, RowResult, AccuracyStats, SourceScore } from '../../core/models/saved-system.model';
 import { Outcome } from '../../core/models/outcome.model';
 import { MatchSelection } from '../../core/models/system.model';
 import { GameType } from '../../core/models/draw.model';
+import { SystemManualComponent } from './system-manual.component';
 import { GAME_OPTIONS, SegmentOption, SegmentedComponent } from '../../shared/segmented.component';
 
 @Component({
@@ -28,6 +29,7 @@ import { GAME_OPTIONS, SegmentOption, SegmentedComponent } from '../../shared/se
     MatIconModule,
     MatTooltipModule,
     SegmentedComponent,
+    SystemManualComponent,
   ],
   templateUrl: './mina-system.component.html',
 })
@@ -131,6 +133,14 @@ export class MinaSystemComponent implements OnInit {
   /** Uppdaterar siffrorna utan att listan byts mot en laddningssnurra. */
   private refreshOverview(): void {
     this.requestOverview('Sparat, men summorna kunde inte uppdateras. Ladda om sidan.');
+  }
+
+  onManualSaved(system: SavedSystem): void {
+    this.snackBar.open(`"${system.name}" är sparat och markerat som spelat.`, 'Stäng', { duration: 5000 });
+    this.expanded = new Set(this.expanded).add(system.id);
+    // Annars syns inte systemet om filtret står på det andra spelet
+    this.onGameFilter('all');
+    this.live.refresh();
   }
 
   loadAccuracy(): void {

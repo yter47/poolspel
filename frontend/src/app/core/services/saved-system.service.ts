@@ -11,6 +11,11 @@ export class SavedSystemService {
     return this.http.post<SavedSystem>('/api/saved-systems', request);
   }
 
+  /** Ett system som lämnades in utan att sparas. Det blir markerat som spelat. */
+  saveManual(roundId: number, selections: { eventNumber: number; selectedOutcomes: string[] }[]): Observable<SavedSystem> {
+    return this.http.post<SavedSystem>('/api/saved-systems/manual', { roundId, selections });
+  }
+
   getOverview(game?: string): Observable<OverviewResponse> {
     const params: Record<string, string> = game ? { game } : {};
     return this.http.get<OverviewResponse>('/api/saved-systems/overview', { params });

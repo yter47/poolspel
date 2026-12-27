@@ -18,4 +18,7 @@ public interface IDrawService
     /// </summary>
     /// <param name="game">Spelets namn: "stryktipset" eller "europatipset"</param>
     Task<List<Draw>> GetDrawsAsync(string game);
+
+    /// <summary>Lagen i en omgång, även efter spelstopp. Tom lista om Svenska Spel inte har kvar omgången.</summary>
+    Task<List<RoundMatchDto>> GetRoundMatchesAsync(string game, string drawNumber);
 }

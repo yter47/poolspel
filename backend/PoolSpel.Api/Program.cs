@@ -90,6 +90,7 @@ builder.Services.AddSingleton<ISystemEvaluator, SystemEvaluator>();
 builder.Services.AddScoped<IRoundService, RoundService>();
 builder.Services.AddScoped<ISavedSystemService, SavedSystemService>();
 builder.Services.AddScoped<IOutcomeService, OutcomeService>();
+builder.Services.AddScoped<ManualSystemService>();
 builder.Services.AddScoped<IOddsetService, OddsetService>();
 builder.Services.AddScoped<NewsCheckService>();
 

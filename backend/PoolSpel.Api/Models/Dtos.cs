@@ -9,6 +9,10 @@ public record UpsertRoundRequest(string DrawNumber, string GameType, DateTime? R
 // DTOs for saved systems
 public record SaveSystemRequest(int RoundId, string Name, int TotalRows, decimal CostSek, List<MatchSelection> Selections, string? AnalysisJson = null);
 public record SavedSystemDto(int Id, int RoundId, string Name, int TotalRows, decimal CostSek, DateTime CreatedAt, SystemResultDto? Result);
+/// <summary>Ett system som lämnades in utan att sparas. Lagen hämtas av servern.</summary>
+public record ManualSystemRequest(int RoundId, List<ManualSelection>? Selections);
+public record ManualSelection(int EventNumber, List<string>? SelectedOutcomes);
+public record RoundMatchDto(int EventNumber, string HomeTeam, string AwayTeam);
 public record SetPlayedRequest([property: JsonRequired] bool Played);
 
 // DTOs for outcomes

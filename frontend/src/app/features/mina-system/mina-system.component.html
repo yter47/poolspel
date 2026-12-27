@@ -9,6 +9,8 @@
                    (valueChange)="onGameFilter($any($event))" ariaLabel="Filtrera spel" />
   </section>
 
+  <app-system-manual (saved)="onManualSaved($event)" />
+
   <!-- Facit i kronor: bara system som är markerade som spelade -->
   @if (overview && overview.systems.length > 0) {
     @if (overview.stats; as stats) {

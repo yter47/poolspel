@@ -6,7 +6,7 @@ namespace PoolSpel.Api.Controllers;
 
 [ApiController]
 [Route("api/saved-systems")]
-public class SavedSystemsController(ISavedSystemService savedSystemService) : ControllerBase
+public class SavedSystemsController(ISavedSystemService savedSystemService, ManualSystemService manual) : ControllerBase
 {
     [HttpPost]
     [ProducesResponseType(typeof(SavedSystemDto), StatusCodes.Status201Created)]
@@ -26,6 +26,28 @@ public class SavedSystemsController(ISavedSystemService savedSystemService) : Co
         catch (InvalidOperationException ex)
         {
             return BadRequest(ex.Message);
+        }
+    }
+
+    /// <summary>Lägger in ett system som redan är inlämnat men inte sparades.</summary>
+    [HttpPost("manual")]
+    [ProducesResponseType(typeof(SavedSystemDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> SaveManual([FromBody] ManualSystemRequest request)
+    {
+        try
+        {
+            var id = await manual.SaveAsync(request);
+            return CreatedAtAction(nameof(GetSystem), new { id }, await savedSystemService.GetSystemAsync(id));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, "Svenska Spel svarar inte. Försök igen.");
         }
     }
 
