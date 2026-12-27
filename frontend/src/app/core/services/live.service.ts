@@ -75,7 +75,9 @@ export class LiveService {
     this.http.get<LiveCoupon[]>('/api/live').subscribe({
       next: coupons => {
         this.markChanges(coupons);
-        this.coupons = coupons;
+        // Det som pågår först, färdiga kuponger sist
+        const done = (c: LiveCoupon) => Number(c.finished >= c.matches.length);
+        this.coupons = [...coupons].sort((x, y) => done(x) - done(y));
         this.loading = false;
         this.loaded = true;
         this.failed = false;
